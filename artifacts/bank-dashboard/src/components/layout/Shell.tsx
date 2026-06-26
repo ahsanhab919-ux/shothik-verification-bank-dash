@@ -1,0 +1,92 @@
+import { Link, useLocation } from "wouter";
+import { LayoutDashboard, FileText, Cpu, Settings, LogOut, ShieldCheck } from "lucide-react";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from "@/components/ui/sidebar";
+
+const NAV_ITEMS = [
+  { title: "Dashboard", href: "/", icon: LayoutDashboard },
+  { title: "Verification Cases", href: "/cases", icon: FileText },
+  { title: "AI Swarm", href: "/agents", icon: Cpu },
+];
+
+export function AppSidebar() {
+  const [location] = useLocation();
+
+  return (
+    <Sidebar>
+      <SidebarHeader className="border-b border-border/50 py-4">
+        <div className="flex items-center gap-3 px-4">
+          <div className="flex h-8 w-8 items-center justify-center rounded-md bg-primary text-primary-foreground">
+            <ShieldCheck size={18} />
+          </div>
+          <div className="flex flex-col">
+            <span className="text-sm font-bold tracking-tight">Shothik</span>
+            <span className="text-[10px] text-muted-foreground uppercase tracking-widest">Verification Node</span>
+          </div>
+        </div>
+      </SidebarHeader>
+      <SidebarContent className="py-4">
+        <SidebarMenu>
+          {NAV_ITEMS.map((item) => {
+            const isActive = location === item.href || (item.href !== "/" && location.startsWith(item.href));
+            return (
+              <SidebarMenuItem key={item.title}>
+                <SidebarMenuButton asChild isActive={isActive} tooltip={item.title}>
+                  <Link href={item.href}>
+                    <item.icon />
+                    <span>{item.title}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            );
+          })}
+        </SidebarMenu>
+      </SidebarContent>
+      <SidebarFooter className="border-t border-border/50 py-4">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Settings">
+              <Settings />
+              <span>Settings</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="Sign Out">
+              <LogOut />
+              <span>Sign Out</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
+
+export function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppSidebar />
+      <div className="flex w-full flex-col min-h-screen bg-background">
+        <header className="flex h-14 items-center gap-4 border-b border-border/50 bg-card/50 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <SidebarTrigger />
+          <div className="flex-1" />
+          <div className="text-xs text-muted-foreground font-mono">
+            SYS_STATUS: OPTIMAL
+          </div>
+        </header>
+        <main className="flex-1 overflow-auto p-6 md:p-8 space-y-6">
+          {children}
+        </main>
+      </div>
+    </SidebarProvider>
+  );
+}
