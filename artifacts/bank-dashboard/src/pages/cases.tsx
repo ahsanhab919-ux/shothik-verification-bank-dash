@@ -29,6 +29,7 @@ import {
   ArrowUp,
   ArrowDown,
   X,
+  Download,
 } from "lucide-react";
 import { StatusBadge, TrustScore } from "@/components/StatusBadge";
 import { NewCaseDialog } from "@/components/NewCaseDialog";
@@ -142,6 +143,31 @@ export default function CasesPage() {
     setRiskFilter("all");
   }
 
+  function exportCSV() {
+    const headers = ["Case ID", "Applicant Name", "NID Number", "Loan Amount (BDT)", "Status", "Trust Score", "Created"];
+    const rows = filteredCases.map((c) => [
+      `#${c.id}`,
+      c.applicantName,
+      c.nidNumber,
+      c.loanAmount,
+      c.status,
+      c.trustScore,
+      format(new Date(c.createdAt), "yyyy-MM-dd"),
+    ]);
+    const csv = [headers, ...rows]
+      .map((row) => row.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))
+      .join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    const dateStr = format(new Date(), "yyyy-MM-dd");
+    const suffix = hasActiveFilters ? "-filtered" : "";
+    a.download = `shothik-cases-${dateStr}${suffix}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -151,7 +177,24 @@ export default function CasesPage() {
             Review and action loan applications.
           </p>
         </div>
-        <NewCaseDialog />
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={exportCSV}
+            disabled={isLoading || filteredCases.length === 0}
+            className="gap-2 font-mono text-xs"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Export CSV
+            {hasActiveFilters && (
+              <Badge variant="secondary" className="px-1 py-0 font-mono text-[10px]">
+                {filteredCases.length}
+              </Badge>
+            )}
+          </Button>
+          <NewCaseDialog />
+        </div>
       </div>
 
       <Card className="border-border/50 bg-card/50 backdrop-blur">
