@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Activity, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { LiveActivityLog } from "@/components/LiveActivityLog";
 import { OutcomesChart } from "@/components/OutcomesChart";
+import { TrustDistribution } from "@/components/TrustDistribution";
 
 export default function Dashboard() {
   const { data: metrics, isLoading: isMetricsLoading } = useGetMetrics({
@@ -54,8 +55,13 @@ export default function Dashboard() {
         />
       </div>
 
-      <div className="grid gap-6 grid-cols-1">
-        <OutcomesChart />
+      <div className="grid gap-6 lg:grid-cols-7">
+        <div className="lg:col-span-5">
+          <OutcomesChart />
+        </div>
+        <div className="lg:col-span-2">
+          <TrustDistribution />
+        </div>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-7">
