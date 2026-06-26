@@ -10,6 +10,7 @@ import { format } from "date-fns";
 import { Search, Filter } from "lucide-react";
 import { StatusBadge, TrustScore } from "@/components/StatusBadge";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { NewCaseDialog } from "@/components/NewCaseDialog";
 
 export default function CasesPage() {
   const [search, setSearch] = useState("");
@@ -29,6 +30,7 @@ export default function CasesPage() {
           <h1 className="text-3xl font-bold tracking-tight">Verification Cases</h1>
           <p className="text-muted-foreground mt-1">Review and action loan applications.</p>
         </div>
+        <NewCaseDialog />
       </div>
 
       <Card className="border-border/50 bg-card/50 backdrop-blur">
