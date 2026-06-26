@@ -3,20 +3,30 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Shothik AI Verification API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: cases
+    description: Verification case management
+  - name: sessions
+    description: Applicant verification sessions
+  - name: metrics
+    description: Dashboard metrics
+  - name: agents
+    description: AI agent swarm status
+  - name: logs
+    description: Agent activity logs
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +34,500 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Cases ─────────────────────────────────────────────────────────────────
+  /cases:
+    get:
+      operationId: listCases
+      tags: [cases]
+      summary: List all verification cases
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, processing, approved, rejected, review]
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: List of cases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CaseListResponse"
+    post:
+      operationId: createCase
+      tags: [cases]
+      summary: Create a new verification case
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Case"
+
+  /cases/{id}:
+    get:
+      operationId: getCase
+      tags: [cases]
+      summary: Get a single verification case
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Case found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Case"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateCase
+      tags: [cases]
+      summary: Update a verification case status or scores
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Case"
+        "404":
+          description: Not found
+
+  # ── Sessions ───────────────────────────────────────────────────────────────
+  /sessions:
+    post:
+      operationId: createSession
+      tags: [sessions]
+      summary: Create a new verification session (returns token)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionInput"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+
+  /sessions/{token}:
+    get:
+      operationId: getSession
+      tags: [sessions]
+      summary: Get and validate a session by token
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session found and valid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Session not found or expired
+    patch:
+      operationId: updateSession
+      tags: [sessions]
+      summary: Advance session step and store step data
+      parameters:
+        - in: path
+          name: token
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SessionUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        "404":
+          description: Not found
+
+  # ── Metrics ────────────────────────────────────────────────────────────────
+  /metrics:
+    get:
+      operationId: getMetrics
+      tags: [metrics]
+      summary: Get dashboard metrics
+      responses:
+        "200":
+          description: Metrics
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Metrics"
+
+  # ── Agents ─────────────────────────────────────────────────────────────────
+  /agents:
+    get:
+      operationId: listAgents
+      tags: [agents]
+      summary: List AI agent statuses
+      responses:
+        "200":
+          description: Agent list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Agent"
+
+  # ── Logs ───────────────────────────────────────────────────────────────────
+  /logs:
+    get:
+      operationId: listLogs
+      tags: [logs]
+      summary: Get recent agent activity logs
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 50
+        - in: query
+          name: caseId
+          schema:
+            type: ["integer", "null"]
+      responses:
+        "200":
+          description: Log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LogEntry"
+    post:
+      operationId: createLog
+      tags: [logs]
+      summary: Add a log entry from an agent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogEntry"
+
 components:
   schemas:
+    # ── Health ────────────────────────────────────────────────────────────────
     HealthStatus:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+
+    # ── Case ──────────────────────────────────────────────────────────────────
+    LayerScore:
+      type: object
+      required: [score, status]
+      properties:
+        score:
+          type: integer
+        status:
+          type: string
+          enum: [pass, fail, review]
+        details:
+          type: object
+          additionalProperties: true
+
+    AgentNote:
+      type: object
+      required: [agent, timestamp, message, severity]
+      properties:
+        agent:
+          type: string
+        timestamp:
+          type: string
+        message:
+          type: string
+        severity:
+          type: string
+          enum: [info, warning, error]
+
+    Case:
+      type: object
+      required:
+        - id
+        - applicantName
+        - nidNumber
+        - claimedAddress
+        - loanAmount
+        - status
+        - trustScore
+        - layerScores
+        - fallbacks
+        - agentNotes
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: integer
+        applicantName:
+          type: string
+        nidNumber:
+          type: string
+        claimedAddress:
+          type: string
+        loanAmount:
+          type: integer
+        status:
+          type: string
+          enum: [pending, processing, approved, rejected, review]
+        trustScore:
+          type: integer
+        layerScores:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/LayerScore"
+        fallbacks:
+          type: array
+          items:
+            type: string
+        agentNotes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentNote"
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    CaseListResponse:
+      type: object
+      required: [cases, total, page, limit]
+      properties:
+        cases:
+          type: array
+          items:
+            $ref: "#/components/schemas/Case"
+        total:
+          type: integer
+        page:
+          type: integer
+        limit:
+          type: integer
+
+    CaseInput:
+      type: object
+      required: [applicantName, nidNumber, claimedAddress, loanAmount]
+      properties:
+        applicantName:
+          type: string
+          minLength: 1
+        nidNumber:
+          type: string
+          minLength: 1
+        claimedAddress:
+          type: string
+          minLength: 1
+        loanAmount:
+          type: integer
+          minimum: 1
+        sessionToken:
+          type: ["string", "null"]
+
+    CaseUpdate:
       type: object
       properties:
         status:
           type: string
-      required:
-        - status
+          enum: [pending, processing, approved, rejected, review]
+        trustScore:
+          type: integer
+        layerScores:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/LayerScore"
+        fallbacks:
+          type: array
+          items:
+            type: string
+        agentNotes:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentNote"
 
+    # ── Session ───────────────────────────────────────────────────────────────
+    Session:
+      type: object
+      required: [id, token, currentStep, stepData, expiresAt, createdAt]
+      properties:
+        id:
+          type: integer
+        token:
+          type: string
+        caseId:
+          type: ["integer", "null"]
+        currentStep:
+          type: integer
+        stepData:
+          type: object
+          additionalProperties: true
+        expiresAt:
+          type: string
+        createdAt:
+          type: string
+
+    SessionInput:
+      type: object
+      properties:
+        caseId:
+          type: ["integer", "null"]
+
+    SessionUpdate:
+      type: object
+      properties:
+        currentStep:
+          type: integer
+        stepData:
+          type: object
+          additionalProperties: true
+        caseId:
+          type: ["integer", "null"]
+
+    # ── Metrics ───────────────────────────────────────────────────────────────
+    Metrics:
+      type: object
+      required:
+        - totalCases
+        - pendingCases
+        - approvedToday
+        - rejectedToday
+        - averageTrustScore
+        - agentUptime
+        - processingCases
+        - reviewCases
+      properties:
+        totalCases:
+          type: integer
+        pendingCases:
+          type: integer
+        processingCases:
+          type: integer
+        reviewCases:
+          type: integer
+        approvedToday:
+          type: integer
+        rejectedToday:
+          type: integer
+        averageTrustScore:
+          type: integer
+        agentUptime:
+          type: integer
+
+    # ── Agent ─────────────────────────────────────────────────────────────────
+    Agent:
+      type: object
+      required: [id, name, type, status]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+        status:
+          type: string
+          enum: [idle, active, working, consensus, failed]
+        currentCaseId:
+          type: ["integer", "null"]
+
+    # ── Log ───────────────────────────────────────────────────────────────────
+    LogEntry:
+      type: object
+      required: [id, level, agentName, message, createdAt]
+      properties:
+        id:
+          type: integer
+        level:
+          type: string
+          enum: [info, warning, error, success]
+        agentName:
+          type: string
+        message:
+          type: string
+        caseId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+
+    LogInput:
+      type: object
+      required: [level, agentName, message]
+      properties:
+        level:
+          type: string
+          enum: [info, warning, error, success]
+        agentName:
+          type: string
+          minLength: 1
+        message:
+          type: string
+          minLength: 1
+        caseId:
+          type: ["integer", "null"]
