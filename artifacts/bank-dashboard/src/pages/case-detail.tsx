@@ -6,6 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { useQueryClient } from "@tanstack/react-query";
 import { StatusBadge, TrustScore } from "@/components/StatusBadge";
+import { LiveActivityLog } from "@/components/LiveActivityLog";
 import { format } from "date-fns";
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, ShieldCheck, MapPin, CreditCard, User, Layers, History, Activity } from "lucide-react";
 import { Link } from "wouter";
@@ -264,6 +265,14 @@ export default function CaseDetail() {
               </div>
             </CardContent>
           </Card>
+
+          <LiveActivityLog
+            caseId={id}
+            limit={30}
+            title="Live Agent Log"
+            pollInterval={4000}
+            showCaseLink={false}
+          />
         </div>
       </div>
     </div>
