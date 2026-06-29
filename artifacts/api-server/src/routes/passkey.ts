@@ -5,8 +5,8 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
-import { eq } from "drizzle-orm";
-import { db, passkeyCredentialsTable, sessionsTable } from "@workspace/db";
+import { eq, lt } from "drizzle-orm";
+import { db, passkeyCredentialsTable, passkeyChallengesTable, sessionsTable } from "@workspace/db";
 import { randomBytes } from "crypto";
 
 const router: IRouter = Router();
@@ -19,47 +19,39 @@ const RP_ORIGIN = process.env.RELYING_PARTY_ORIGIN ??
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : "http://localhost");
 
-interface RegistrationChallengeEntry {
-  challenge: string;
-  expiresAt: Date;
+const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+
+async function storeChallenge(
+  key: string,
+  challenge: string,
+  credentialType: "customer" | "officer" | null,
+): Promise<void> {
+  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
+  await db
+    .insert(passkeyChallengesTable)
+    .values({ key, challenge, credentialType, expiresAt })
+    .onConflictDoUpdate({
+      target: passkeyChallengesTable.key,
+      set: { challenge, credentialType, expiresAt },
+    });
 }
 
-interface AuthChallengeEntry {
-  challenge: string;
-  credentialType: "customer" | "officer";
-  expiresAt: Date;
+async function consumeChallenge(key: string): Promise<{ challenge: string; credentialType: string | null } | null> {
+  const [entry] = await db
+    .select()
+    .from(passkeyChallengesTable)
+    .where(eq(passkeyChallengesTable.key, key));
+
+  if (!entry) return null;
+
+  await db.delete(passkeyChallengesTable).where(eq(passkeyChallengesTable.key, key));
+
+  if (entry.expiresAt < new Date()) return null;
+  return { challenge: entry.challenge, credentialType: entry.credentialType };
 }
 
-const regChallengeStore = new Map<string, RegistrationChallengeEntry>();
-const authChallengeStore = new Map<string, AuthChallengeEntry>();
-
-function storeRegChallenge(key: string, challenge: string) {
-  regChallengeStore.set(key, {
-    challenge,
-    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-  });
-}
-
-function consumeRegChallenge(key: string): string | null {
-  const entry = regChallengeStore.get(key);
-  regChallengeStore.delete(key);
-  if (!entry || entry.expiresAt < new Date()) return null;
-  return entry.challenge;
-}
-
-function storeAuthChallenge(nonce: string, challenge: string, credentialType: "customer" | "officer") {
-  authChallengeStore.set(nonce, {
-    challenge,
-    credentialType,
-    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
-  });
-}
-
-function consumeAuthChallenge(nonce: string): AuthChallengeEntry | null {
-  const entry = authChallengeStore.get(nonce);
-  authChallengeStore.delete(nonce);
-  if (!entry || entry.expiresAt < new Date()) return null;
-  return entry;
+async function pruneExpiredChallenges(): Promise<void> {
+  await db.delete(passkeyChallengesTable).where(lt(passkeyChallengesTable.expiresAt, new Date()));
 }
 
 function base64urlToBuffer(s: string): Buffer {
@@ -124,7 +116,8 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
   const challengeKey = credentialType === "customer"
     ? `reg_customer_${caseId}`
     : `reg_officer_${officerName}`;
-  storeRegChallenge(challengeKey, options.challenge);
+  await storeChallenge(challengeKey, options.challenge, null);
+  pruneExpiredChallenges().catch(() => undefined);
 
   req.log.info({ credentialType, userName }, "Passkey registration options generated");
   res.json(options);
@@ -150,11 +143,12 @@ router.post("/auth/passkey/verify-registration", async (req, res): Promise<void>
     ? `reg_customer_${caseId}`
     : `reg_officer_${officerName}`;
 
-  const expectedChallenge = consumeRegChallenge(challengeKey);
-  if (!expectedChallenge) {
+  const challengeEntry = await consumeChallenge(challengeKey);
+  if (!challengeEntry) {
     res.status(400).json({ error: "Challenge expired or not found. Please try again." });
     return;
   }
+  const expectedChallenge = challengeEntry.challenge;
 
   let verification;
   try {
@@ -212,7 +206,8 @@ router.post("/auth/passkey/authentication-options", async (req, res): Promise<vo
   });
 
   const nonce = randomBytes(16).toString("hex");
-  storeAuthChallenge(nonce, options.challenge, credentialType);
+  await storeChallenge(`auth_${nonce}`, options.challenge, credentialType);
+  pruneExpiredChallenges().catch(() => undefined);
 
   req.log.info({ credentialType }, "Passkey authentication options generated");
   res.json({ ...options, _authNonce: nonce });
@@ -229,9 +224,13 @@ router.post("/auth/passkey/verify-authentication", async (req, res): Promise<voi
     return;
   }
 
-  const challengeEntry = consumeAuthChallenge(_authNonce);
+  const challengeEntry = await consumeChallenge(`auth_${_authNonce}`);
   if (!challengeEntry) {
     res.status(400).json({ error: "Challenge expired or invalid. Please try again." });
+    return;
+  }
+  if (!challengeEntry.credentialType || !["customer", "officer"].includes(challengeEntry.credentialType)) {
+    res.status(400).json({ error: "Invalid challenge entry." });
     return;
   }
 
@@ -251,7 +250,7 @@ router.post("/auth/passkey/verify-authentication", async (req, res): Promise<voi
     return;
   }
 
-  if (storedCred.credentialType !== challengeEntry.credentialType) {
+  if (storedCred.credentialType !== (challengeEntry.credentialType as string)) {
     req.log.warn(
       { expected: challengeEntry.credentialType, actual: storedCred.credentialType },
       "Credential type mismatch on authentication"
