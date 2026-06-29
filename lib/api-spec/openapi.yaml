@@ -1072,6 +1072,9 @@ components:
           type: ["integer", "null"]
         officerName:
           type: ["string", "null"]
+        enrollmentSecret:
+          type: string
+          description: Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET
 
     PasskeyOptionsResponse:
       type: object
@@ -1091,6 +1094,9 @@ components:
           type: ["integer", "null"]
         officerName:
           type: ["string", "null"]
+        enrollmentSecret:
+          type: string
+          description: Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET
 
     PasskeyRegistrationResult:
       type: object
@@ -1111,11 +1117,14 @@ components:
 
     PasskeyVerifyAuthenticationInput:
       type: object
-      required: [response]
+      required: [response, _authNonce]
       properties:
         response:
           type: object
           additionalProperties: true
+        _authNonce:
+          type: string
+          description: Per-attempt nonce returned from authentication-options; binds this verify call to exactly one challenge
 
     PasskeyAuthenticationResult:
       type: object

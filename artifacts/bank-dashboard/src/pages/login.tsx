@@ -25,6 +25,7 @@ interface LoginPageProps {
 export default function LoginPage({ onLogin }: LoginPageProps) {
   const [showRegister, setShowRegister] = useState(false);
   const [selectedOfficer, setSelectedOfficer] = useState<OfficerName | "">("");
+  const [enrollmentSecret, setEnrollmentSecret] = useState("");
   const [authState, setAuthState] = useState<"idle" | "loading" | "error">("idle");
   const [regState, setRegState] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [authError, setAuthError] = useState("");
@@ -44,8 +45,6 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
         _authNonce: options._authNonce,
       });
       if (result.verified && result.officerName && result.sessionToken) {
-        localStorage.setItem("shothik_session_token", result.sessionToken);
-        localStorage.setItem("shothik_active_officer", result.officerName);
         onLogin(result.officerName, result.sessionToken);
       } else {
         setAuthError("Authentication failed. Please try again.");
@@ -77,12 +76,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       const options = await apiFetch("/auth/passkey/registration-options", {
         credentialType: "officer",
         officerName: selectedOfficer,
+        enrollmentSecret,
       });
       const regResponse = await startRegistration({ optionsJSON: options });
       const result = await apiFetch("/auth/passkey/verify-registration", {
         response: regResponse,
         credentialType: "officer",
         officerName: selectedOfficer,
+        enrollmentSecret,
       });
       if (result.verified) {
         setRegState("success");
@@ -168,6 +169,14 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                   </option>
                 ))}
               </select>
+
+              <input
+                type="password"
+                placeholder="Enrollment secret (from administrator)"
+                value={enrollmentSecret}
+                onChange={(e) => setEnrollmentSecret(e.target.value)}
+                className="w-full bg-white/5 border border-white/20 text-gray-200 rounded-lg px-3 py-2.5 text-sm outline-none focus:border-primary/60 transition-colors placeholder:text-gray-600"
+              />
 
               <button
                 onClick={handleRegister}

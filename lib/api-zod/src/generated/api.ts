@@ -560,7 +560,8 @@ export const MarkNotificationReadResponse = zod.object({
 export const GetPasskeyRegistrationOptionsBody = zod.object({
   "credentialType": zod.enum(['customer', 'officer']),
   "caseId": zod.number().nullish(),
-  "officerName": zod.string().nullish()
+  "officerName": zod.string().nullish(),
+  "enrollmentSecret": zod.string().optional().describe('Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET')
 })
 
 export const GetPasskeyRegistrationOptionsResponse = zod.record(zod.string(), zod.unknown())
@@ -573,7 +574,8 @@ export const VerifyPasskeyRegistrationBody = zod.object({
   "response": zod.record(zod.string(), zod.unknown()),
   "credentialType": zod.enum(['customer', 'officer']),
   "caseId": zod.number().nullish(),
-  "officerName": zod.string().nullish()
+  "officerName": zod.string().nullish(),
+  "enrollmentSecret": zod.string().optional().describe('Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET')
 })
 
 export const VerifyPasskeyRegistrationResponse = zod.object({
@@ -596,7 +598,8 @@ export const GetPasskeyAuthenticationOptionsResponse = zod.record(zod.string(), 
  * @summary Verify WebAuthn authentication response
  */
 export const VerifyPasskeyAuthenticationBody = zod.object({
-  "response": zod.record(zod.string(), zod.unknown())
+  "response": zod.record(zod.string(), zod.unknown()),
+  "_authNonce": zod.string().describe('Per-attempt nonce returned from authentication-options; binds this verify call to exactly one challenge')
 })
 
 export const VerifyPasskeyAuthenticationResponse = zod.object({

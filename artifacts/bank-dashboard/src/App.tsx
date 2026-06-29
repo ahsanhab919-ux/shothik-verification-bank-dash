@@ -53,7 +53,6 @@ function App() {
           setAuthState("authenticated");
         } else {
           localStorage.removeItem("shothik_session_token");
-          localStorage.removeItem("shothik_active_officer");
           setAuthState("unauthenticated");
         }
       })
@@ -63,14 +62,13 @@ function App() {
   }, []);
 
   function handleLogin(officerName: string, sessionToken: string) {
+    void officerName;
     localStorage.setItem("shothik_session_token", sessionToken);
-    localStorage.setItem("shothik_active_officer", officerName);
     setAuthState("authenticated");
   }
 
   function handleLogout() {
     localStorage.removeItem("shothik_session_token");
-    localStorage.removeItem("shothik_active_officer");
     setAuthState("unauthenticated");
   }
 

@@ -9,4 +9,6 @@ import type { PasskeyVerifyAuthenticationInputResponse } from './passkeyVerifyAu
 
 export interface PasskeyVerifyAuthenticationInput {
   response: PasskeyVerifyAuthenticationInputResponse;
+  /** Per-attempt nonce returned from authentication-options; binds this verify call to exactly one challenge */
+  _authNonce: string;
 }

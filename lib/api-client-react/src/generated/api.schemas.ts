@@ -376,6 +376,8 @@ export interface PasskeyRegistrationOptionsInput {
   caseId?: number | null;
   /** @nullable */
   officerName?: string | null;
+  /** Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET */
+  enrollmentSecret?: string;
 }
 
 export interface PasskeyOptionsResponse { [key: string]: unknown }
@@ -397,6 +399,8 @@ export interface PasskeyVerifyRegistrationInput {
   caseId?: number | null;
   /** @nullable */
   officerName?: string | null;
+  /** Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET */
+  enrollmentSecret?: string;
 }
 
 export interface PasskeyRegistrationResult {
@@ -421,6 +425,8 @@ export type PasskeyVerifyAuthenticationInputResponse = { [key: string]: unknown 
 
 export interface PasskeyVerifyAuthenticationInput {
   response: PasskeyVerifyAuthenticationInputResponse;
+  /** Per-attempt nonce returned from authentication-options; binds this verify call to exactly one challenge */
+  _authNonce: string;
 }
 
 export interface PasskeyAuthenticationResult {

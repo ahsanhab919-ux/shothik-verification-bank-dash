@@ -66,11 +66,14 @@ function base64urlToBuffer(s: string): Buffer {
   return Buffer.from(s, "base64url");
 }
 
+const OFFICER_ENROLLMENT_SECRET = process.env.OFFICER_ENROLLMENT_SECRET;
+
 router.post("/auth/passkey/registration-options", async (req, res): Promise<void> => {
-  const { credentialType, caseId, officerName } = req.body as {
+  const { credentialType, caseId, officerName, enrollmentSecret } = req.body as {
     credentialType: "customer" | "officer";
     caseId?: number;
     officerName?: string;
+    enrollmentSecret?: string;
   };
 
   if (!credentialType || !["customer", "officer"].includes(credentialType)) {
@@ -81,9 +84,19 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
     res.status(400).json({ error: "caseId required for customer registration" });
     return;
   }
-  if (credentialType === "officer" && !officerName) {
-    res.status(400).json({ error: "officerName required for officer registration" });
-    return;
+  if (credentialType === "officer") {
+    if (!officerName) {
+      res.status(400).json({ error: "officerName required for officer registration" });
+      return;
+    }
+    if (!OFFICER_ENROLLMENT_SECRET) {
+      res.status(403).json({ error: "Officer self-enrollment is disabled. Contact your administrator." });
+      return;
+    }
+    if (enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
+      res.status(403).json({ error: "Invalid enrollment secret." });
+      return;
+    }
   }
 
   const userName = credentialType === "customer" ? `case_${caseId}` : officerName!;
@@ -122,12 +135,24 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
 });
 
 router.post("/auth/passkey/verify-registration", async (req, res): Promise<void> => {
-  const { response, credentialType, caseId, officerName } = req.body as {
+  const { response, credentialType, caseId, officerName, enrollmentSecret } = req.body as {
     response: Record<string, unknown>;
     credentialType: "customer" | "officer";
     caseId?: number;
     officerName?: string;
+    enrollmentSecret?: string;
   };
+
+  if (credentialType === "officer") {
+    if (!OFFICER_ENROLLMENT_SECRET) {
+      res.status(403).json({ error: "Officer self-enrollment is disabled. Contact your administrator." });
+      return;
+    }
+    if (enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
+      res.status(403).json({ error: "Invalid enrollment secret." });
+      return;
+    }
+  }
 
   const challengeKey = credentialType === "customer"
     ? `reg_customer_${caseId}`

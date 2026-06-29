@@ -15,4 +15,6 @@ export interface PasskeyVerifyRegistrationInput {
   caseId?: number | null;
   /** @nullable */
   officerName?: string | null;
+  /** Required for officer registration; must match server-side OFFICER_ENROLLMENT_SECRET */
+  enrollmentSecret?: string;
 }
