@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { StatusBadge, TrustScore } from "@/components/StatusBadge";
 import { NewCaseDialog } from "@/components/NewCaseDialog";
+import { AnalyticsReportDialog } from "@/components/AnalyticsReportDialog";
 
 type SortField = "id" | "applicantName" | "loanAmount" | "trustScore" | "createdAt";
 type SortDir = "asc" | "desc";
@@ -178,6 +179,7 @@ export default function CasesPage() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <AnalyticsReportDialog />
           <Button
             variant="outline"
             size="sm"
