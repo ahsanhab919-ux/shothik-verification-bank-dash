@@ -7,6 +7,8 @@ import agentsRouter from "./agents";
 import logsRouter from "./logs";
 import assignmentRulesRouter from "./assignmentRules";
 import appealsRouter from "./appeals";
+import notificationsRouter from "./notifications";
+import analyticsRouter from "./analytics";
 
 const router: IRouter = Router();
 
@@ -18,5 +20,7 @@ router.use(sessionsRouter);
 router.use(metricsRouter);
 router.use(agentsRouter);
 router.use(logsRouter);
+router.use(notificationsRouter);
+router.use(analyticsRouter);
 
 export default router;

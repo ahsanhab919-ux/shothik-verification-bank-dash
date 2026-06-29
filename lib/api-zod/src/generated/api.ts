@@ -479,6 +479,82 @@ export const RunAutoAssignResponse = zod.object({
 
 
 /**
+ * @summary Get dashboard analytics (daily stats, officer workload, approval rate)
+ */
+export const GetAnalyticsResponse = zod.object({
+  "dailyStats": zod.array(zod.object({
+  "date": zod.string(),
+  "approved": zod.number(),
+  "rejected": zod.number(),
+  "review": zod.number(),
+  "pending": zod.number(),
+  "processing": zod.number()
+})),
+  "officerWorkload": zod.array(zod.object({
+  "officer": zod.string(),
+  "total": zod.number(),
+  "pending": zod.number(),
+  "approved": zod.number(),
+  "rejected": zod.number(),
+  "review": zod.number()
+})),
+  "approvalRate": zod.number()
+})
+
+
+/**
+ * @summary List notifications for an officer
+ */
+export const ListNotificationsQueryParams = zod.object({
+  "officer": zod.coerce.string(),
+  "unread": zod.coerce.boolean().optional()
+})
+
+export const ListNotificationsResponseItem = zod.object({
+  "id": zod.number(),
+  "officer": zod.string(),
+  "type": zod.string(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "caseId": zod.number().nullish(),
+  "readAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListNotificationsResponse = zod.array(ListNotificationsResponseItem)
+
+
+/**
+ * @summary Mark all notifications as read for an officer
+ */
+export const MarkAllNotificationsReadBody = zod.object({
+  "officer": zod.string()
+})
+
+export const MarkAllNotificationsReadResponse = zod.object({
+  "ok": zod.boolean().optional()
+})
+
+
+/**
+ * @summary Mark a single notification as read
+ */
+export const MarkNotificationReadParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const MarkNotificationReadResponse = zod.object({
+  "id": zod.number(),
+  "officer": zod.string(),
+  "type": zod.string(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "caseId": zod.number().nullish(),
+  "readAt": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
  * @summary Get recent agent activity logs
  */
 export const listLogsQueryLimitDefault = 50;

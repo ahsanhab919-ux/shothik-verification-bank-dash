@@ -1,4 +1,4 @@
-import { useGetMetrics, useListAgents } from "@workspace/api-client-react";
+import { useGetMetrics, useListAgents, useGetAnalytics } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -6,6 +6,7 @@ import { Activity, CheckCircle2, Clock, XCircle } from "lucide-react";
 import { LiveActivityLog } from "@/components/LiveActivityLog";
 import { OutcomesChart } from "@/components/OutcomesChart";
 import { TrustDistribution } from "@/components/TrustDistribution";
+import { OfficerWorkloadChart } from "@/components/OfficerWorkloadChart";
 
 export default function Dashboard() {
   const { data: metrics, isLoading: isMetricsLoading } = useGetMetrics({
@@ -14,6 +15,10 @@ export default function Dashboard() {
 
   const { data: agents, isLoading: isAgentsLoading } = useListAgents({
     query: { refetchInterval: 30000 },
+  });
+
+  const { data: analytics } = useGetAnalytics({
+    query: { refetchInterval: 60000 },
   });
 
   return (
@@ -62,6 +67,31 @@ export default function Dashboard() {
         <div className="lg:col-span-2">
           <TrustDistribution />
         </div>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <OfficerWorkloadChart />
+
+        <Card className="border-border/50 bg-card/50 backdrop-blur">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base font-semibold">System Overview</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {[
+                { label: "Avg Trust Score", value: `${analytics?.approvalRate ?? 0}% approval rate`, color: "text-emerald-600" },
+                { label: "Processing", value: `${metrics?.processingCases ?? 0} cases under AI review`, color: "text-blue-600" },
+                { label: "Manual Review", value: `${metrics?.reviewCases ?? 0} cases awaiting officer`, color: "text-amber-600" },
+                { label: "Agent Uptime", value: `${metrics?.agentUptime ?? 0}%`, color: "text-indigo-600" },
+              ].map((item) => (
+                <div key={item.label} className="flex items-center justify-between py-2 border-b border-border/30 last:border-0">
+                  <span className="text-sm text-muted-foreground">{item.label}</span>
+                  <span className={`text-sm font-semibold ${item.color}`}>{item.value}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-7">

@@ -9,6 +9,7 @@ import {
   UpdateCaseResponse,
   CreateCaseResponse,
 } from "@workspace/api-zod";
+import { createNotification } from "../lib/notifier";
 
 const router: IRouter = Router();
 
@@ -128,6 +129,17 @@ router.patch("/cases/:id", async (req, res): Promise<void> => {
   }
 
   req.log.info({ caseId: row.id, status: row.status }, "Case updated");
+
+  if (updates.assignedOfficer && typeof updates.assignedOfficer === "string") {
+    createNotification({
+      officer: updates.assignedOfficer,
+      type: "assignment",
+      title: "New case assigned to you",
+      body: `Case #${row.id} (${row.applicantName}) has been assigned to you for verification.`,
+      caseId: row.id,
+    }).catch(() => {});
+  }
+
   res.json(UpdateCaseResponse.parse(serializeCase(row)));
 });
 

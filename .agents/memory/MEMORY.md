@@ -1,0 +1,2 @@
+- [Orval type-alias conflict](orval-type-alias-conflict.md) — inline requestBody schemas generate `type X` aliases that conflict with same-named `const X` Zod schemas in barrel exports; fix by using a named $ref schema instead.
+- [Notification + Analytics pattern](notification-analytics.md) — notifier.ts helper in api-server/lib; notifications table in DB; analytics route does raw SQL aggregations over casesTable; frontend uses generated useListNotifications/useGetAnalytics hooks.

@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
 import { eq, desc } from "drizzle-orm";
 import { db, casesTable, appealsTable } from "@workspace/db";
+import { OFFICERS } from "../lib/officers";
+import { createNotification, createNotificationsForOfficers } from "../lib/notifier";
 
 const router: IRouter = Router();
 
@@ -52,6 +54,17 @@ router.post("/cases/:id/appeals", async (req, res): Promise<void> => {
     .returning();
 
   req.log.info({ caseId, appealId: row.id }, "Appeal submitted");
+
+  const reviewerNames = OFFICERS
+    .map((o) => o.name)
+    .filter((n) => n !== appealingOfficer);
+  createNotificationsForOfficers(reviewerNames, {
+    type: "appeal_submitted",
+    title: "Appeal pending your review",
+    body: `${appealingOfficer} submitted an appeal on Case #${caseId}. Your review is needed.`,
+    caseId,
+  }).catch(() => {});
+
   res.status(201).json(serializeAppeal(row));
 });
 
@@ -90,6 +103,15 @@ router.patch("/appeals/:id/review", async (req, res): Promise<void> => {
   if (!row) { res.status(404).json({ error: "Appeal not found" }); return; }
 
   req.log.info({ appealId: id, status, reviewedBy }, "Appeal reviewed");
+
+  createNotification({
+    officer: row.appealingOfficer,
+    type: "appeal_reviewed",
+    title: `Your appeal was ${status}`,
+    body: `${reviewedBy} reviewed your appeal on Case #${row.caseId}: ${status}. ${reviewNote ? `Note: ${reviewNote}` : ""}`.trim(),
+    caseId: row.caseId,
+  }).catch(() => {});
+
   res.json(serializeAppeal(row));
 });
 

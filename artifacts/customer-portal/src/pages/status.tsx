@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "wouter";
-import { useGetCase } from "@workspace/api-client-react";
+import { useGetCase, useListCaseAppeals } from "@workspace/api-client-react";
 import {
   ShieldCheck,
   ArrowLeft,
@@ -12,6 +12,7 @@ import {
   AlertTriangle,
   Activity,
   ChevronRight,
+  Gavel,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -109,6 +110,73 @@ function StatusChangeBanner({ status, prevStatus }: { status: string; prevStatus
       >
         ×
       </button>
+    </div>
+  );
+}
+
+function AppealStatus({ caseId }: { caseId: number }) {
+  const { data: appeals } = useListCaseAppeals(caseId, {
+    query: { refetchInterval: 15000 },
+  });
+
+  if (!appeals || appeals.length === 0) return null;
+
+  const latest = appeals[0];
+  const isUpheld = latest.status === "upheld";
+  const isDismissed = latest.status === "dismissed";
+  const isPending = latest.status === "pending";
+
+  return (
+    <div
+      className={`rounded-xl border p-5 space-y-3 ${
+        isUpheld
+          ? "bg-emerald-50 border-emerald-200"
+          : isDismissed
+          ? "bg-slate-50 border-slate-200"
+          : "bg-amber-50 border-amber-200"
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <Gavel
+          className={`h-4 w-4 shrink-0 ${
+            isUpheld ? "text-emerald-600" : isDismissed ? "text-slate-500" : "text-amber-600"
+          }`}
+        />
+        <p
+          className={`text-sm font-semibold ${
+            isUpheld ? "text-emerald-800" : isDismissed ? "text-slate-700" : "text-amber-800"
+          }`}
+        >
+          {isUpheld
+            ? "Appeal Upheld — Please Contact Us"
+            : isDismissed
+            ? "Appeal Reviewed"
+            : "Appeal Under Review"}
+        </p>
+      </div>
+      <p
+        className={`text-sm ${
+          isUpheld ? "text-emerald-700" : isDismissed ? "text-slate-600" : "text-amber-700"
+        }`}
+      >
+        {isUpheld
+          ? "Our officer has reviewed the appeal and found in your favour. Please visit your nearest Shothik branch to complete the process."
+          : isDismissed
+          ? "The appeal has been reviewed and the original decision has been upheld. You may contact us if you have additional documentation."
+          : "A bank officer is reviewing the appeal for your application. This typically takes 1–3 business days."}
+      </p>
+      {latest.reviewNote && (
+        <div className="rounded-lg bg-white/60 border border-white/80 px-3 py-2">
+          <p className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-0.5">
+            Officer Note
+          </p>
+          <p className="text-sm text-foreground">{latest.reviewNote}</p>
+        </div>
+      )}
+      <p className="text-[11px] text-muted-foreground font-mono">
+        Submitted {format(new Date(latest.createdAt), "d MMM yyyy")}
+        {latest.reviewedBy && ` · Reviewed by ${latest.reviewedBy}`}
+      </p>
     </div>
   );
 }
@@ -251,6 +319,9 @@ function CaseResult({ id }: { id: number }) {
           </ul>
         </div>
       )}
+
+      {/* Appeal status (for rejected cases) */}
+      {data.status === "rejected" && <AppealStatus caseId={data.id} />}
 
       <p className="text-xs text-center text-muted-foreground">
         Auto-refreshing every 10 seconds · <Link href="/apply" className="underline underline-offset-2 hover:text-foreground">Start a new application</Link>

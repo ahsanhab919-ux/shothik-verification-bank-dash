@@ -22,6 +22,10 @@ tags:
     description: Agent activity logs
   - name: assignment-rules
     description: Officer assignment rules engine
+  - name: notifications
+    description: Officer in-app notifications
+  - name: analytics
+    description: Dashboard analytics and trends
 
 paths:
   /healthz:
@@ -418,6 +422,86 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AutoAssignResult"
+
+  # ── Analytics ──────────────────────────────────────────────────────────────
+  /analytics:
+    get:
+      operationId: getAnalytics
+      tags: [analytics]
+      summary: Get dashboard analytics (daily stats, officer workload, approval rate)
+      responses:
+        "200":
+          description: Analytics data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Analytics"
+
+  # ── Notifications ───────────────────────────────────────────────────────────
+  /notifications:
+    get:
+      operationId: listNotifications
+      tags: [notifications]
+      summary: List notifications for an officer
+      parameters:
+        - in: query
+          name: officer
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: unread
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Notification"
+
+  /notifications/mark-all-read:
+    post:
+      operationId: markAllNotificationsRead
+      tags: [notifications]
+      summary: Mark all notifications as read for an officer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MarkAllReadInput"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarkAllReadResult"
+
+  /notifications/{id}/read:
+    patch:
+      operationId: markNotificationRead
+      tags: [notifications]
+      summary: Mark a single notification as read
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notification"
+        "404":
+          description: Not found
 
   # ── Logs ───────────────────────────────────────────────────────────────────
   /logs:
@@ -857,3 +941,88 @@ components:
           minLength: 1
         caseId:
           type: ["integer", "null"]
+
+    # ── Notification ──────────────────────────────────────────────────────────
+    MarkAllReadInput:
+      type: object
+      required: [officer]
+      properties:
+        officer:
+          type: string
+
+    MarkAllReadResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+
+    Notification:
+      type: object
+      required: [id, officer, type, title, body, createdAt]
+      properties:
+        id:
+          type: integer
+        officer:
+          type: string
+        type:
+          type: string
+        title:
+          type: string
+        body:
+          type: string
+        caseId:
+          type: ["integer", "null"]
+        readAt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    # ── Analytics ─────────────────────────────────────────────────────────────
+    DailyStat:
+      type: object
+      required: [date, approved, rejected, review, pending, processing]
+      properties:
+        date:
+          type: string
+        approved:
+          type: integer
+        rejected:
+          type: integer
+        review:
+          type: integer
+        pending:
+          type: integer
+        processing:
+          type: integer
+
+    OfficerWorkload:
+      type: object
+      required: [officer, total, pending, approved, rejected, review]
+      properties:
+        officer:
+          type: string
+        total:
+          type: integer
+        pending:
+          type: integer
+        approved:
+          type: integer
+        rejected:
+          type: integer
+        review:
+          type: integer
+
+    Analytics:
+      type: object
+      required: [dailyStats, officerWorkload, approvalRate]
+      properties:
+        dailyStats:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyStat"
+        officerWorkload:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfficerWorkload"
+        approvalRate:
+          type: number

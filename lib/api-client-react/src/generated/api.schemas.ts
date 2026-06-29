@@ -341,6 +341,51 @@ export interface LogInput {
   caseId?: number | null;
 }
 
+export interface MarkAllReadInput {
+  officer: string;
+}
+
+export interface MarkAllReadResult {
+  ok?: boolean;
+}
+
+export interface Notification {
+  id: number;
+  officer: string;
+  type: string;
+  title: string;
+  body: string;
+  /** @nullable */
+  caseId?: number | null;
+  /** @nullable */
+  readAt?: string | null;
+  createdAt: string;
+}
+
+export interface DailyStat {
+  date: string;
+  approved: number;
+  rejected: number;
+  review: number;
+  pending: number;
+  processing: number;
+}
+
+export interface OfficerWorkload {
+  officer: string;
+  total: number;
+  pending: number;
+  approved: number;
+  rejected: number;
+  review: number;
+}
+
+export interface Analytics {
+  dailyStats: DailyStat[];
+  officerWorkload: OfficerWorkload[];
+  approvalRate: number;
+}
+
 export type ListCasesParams = {
 status?: ListCasesStatus;
 search?: string;
@@ -372,6 +417,11 @@ export const ListAppealsStatus = {
   upheld: 'upheld',
   dismissed: 'dismissed',
 } as const;
+
+export type ListNotificationsParams = {
+officer: string;
+unread?: boolean;
+};
 
 export type ListLogsParams = {
 limit?: number;
