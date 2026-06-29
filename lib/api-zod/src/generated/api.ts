@@ -52,6 +52,10 @@ export const ListCasesResponse = zod.object({
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
   "assignedOfficer": zod.string().nullish(),
+  "gpsLat": zod.number().nullish(),
+  "gpsLng": zod.number().nullish(),
+  "gpsAccuracy": zod.number().nullish(),
+  "premisesPhotoUrl": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })),
@@ -75,7 +79,11 @@ export const CreateCaseBody = zod.object({
   "nidNumber": zod.string().min(1),
   "claimedAddress": zod.string().min(1),
   "loanAmount": zod.number().min(1),
-  "sessionToken": zod.string().nullish()
+  "sessionToken": zod.string().nullish(),
+  "gpsLat": zod.number().nullish(),
+  "gpsLng": zod.number().nullish(),
+  "gpsAccuracy": zod.number().nullish(),
+  "premisesPhotoUrl": zod.string().nullish()
 })
 
 export const CreateCaseResponse = zod.object({
@@ -99,6 +107,10 @@ export const CreateCaseResponse = zod.object({
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
   "assignedOfficer": zod.string().nullish(),
+  "gpsLat": zod.number().nullish(),
+  "gpsLng": zod.number().nullish(),
+  "gpsAccuracy": zod.number().nullish(),
+  "premisesPhotoUrl": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -132,6 +144,10 @@ export const GetCaseResponse = zod.object({
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
   "assignedOfficer": zod.string().nullish(),
+  "gpsLat": zod.number().nullish(),
+  "gpsLng": zod.number().nullish(),
+  "gpsAccuracy": zod.number().nullish(),
+  "premisesPhotoUrl": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -183,6 +199,10 @@ export const UpdateCaseResponse = zod.object({
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
   "assignedOfficer": zod.string().nullish(),
+  "gpsLat": zod.number().nullish(),
+  "gpsLng": zod.number().nullish(),
+  "gpsAccuracy": zod.number().nullish(),
+  "premisesPhotoUrl": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })

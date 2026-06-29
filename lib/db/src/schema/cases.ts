@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, jsonb, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, jsonb, timestamp, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -14,6 +14,10 @@ export const casesTable = pgTable("cases", {
   fallbacks: text("fallbacks").array().notNull().default([]),
   agentNotes: jsonb("agent_notes").notNull().default([]),
   assignedOfficer: text("assigned_officer"),
+  gpsLat: real("gps_lat"),
+  gpsLng: real("gps_lng"),
+  gpsAccuracy: real("gps_accuracy"),
+  premisesPhotoUrl: text("premises_photo_url"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

@@ -712,6 +712,14 @@ components:
             $ref: "#/components/schemas/AgentNote"
         assignedOfficer:
           type: ["string", "null"]
+        gpsLat:
+          type: ["number", "null"]
+        gpsLng:
+          type: ["number", "null"]
+        gpsAccuracy:
+          type: ["number", "null"]
+        premisesPhotoUrl:
+          type: ["string", "null"]
         createdAt:
           type: string
         updatedAt:
@@ -749,6 +757,14 @@ components:
           type: integer
           minimum: 1
         sessionToken:
+          type: ["string", "null"]
+        gpsLat:
+          type: ["number", "null"]
+        gpsLng:
+          type: ["number", "null"]
+        gpsAccuracy:
+          type: ["number", "null"]
+        premisesPhotoUrl:
           type: ["string", "null"]
 
     CaseUpdate:

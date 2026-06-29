@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { StatusBadge, TrustScore } from "@/components/StatusBadge";
 import { LiveActivityLog } from "@/components/LiveActivityLog";
 import { format } from "date-fns";
-import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, ShieldCheck, MapPin, CreditCard, User, Layers, History, Activity } from "lucide-react";
+import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, ShieldCheck, MapPin, CreditCard, User, Layers, History, Activity, Camera, Navigation } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { AssignOfficerSelect } from "@/components/AssignOfficerSelect";
@@ -181,6 +181,66 @@ export default function CaseDetail() {
 
         {/* Right Column */}
         <div className="md:col-span-2 space-y-6">
+
+          {/* GPS + Photo Evidence */}
+          {(caseData.gpsLat != null || caseData.premisesPhotoUrl) && (
+            <Card className="border-border/50 bg-card/50 backdrop-blur">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <Navigation className="h-5 w-5 text-primary" />
+                  Address Evidence
+                </CardTitle>
+                <CardDescription>GPS location and premises photo submitted by the applicant</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {caseData.gpsLat != null && caseData.gpsLng != null && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-medium flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-primary" /> GPS Coordinates
+                      </span>
+                      <span className="font-mono text-xs text-muted-foreground">
+                        {caseData.gpsLat.toFixed(6)}, {caseData.gpsLng.toFixed(6)}
+                        {caseData.gpsAccuracy != null && ` ±${Math.round(caseData.gpsAccuracy)}m`}
+                      </span>
+                    </div>
+                    <div className="rounded-lg overflow-hidden border border-border/50" style={{ height: "240px" }}>
+                      <iframe
+                        title="Applicant GPS Location"
+                        width="100%"
+                        height="100%"
+                        style={{ border: 0 }}
+                        src={`https://www.openstreetmap.org/export/embed.html?bbox=${caseData.gpsLng - 0.008},${caseData.gpsLat - 0.006},${caseData.gpsLng + 0.008},${caseData.gpsLat + 0.006}&layer=mapnik&marker=${caseData.gpsLat},${caseData.gpsLng}`}
+                      />
+                    </div>
+                    <a
+                      href={`https://www.openstreetmap.org/?mlat=${caseData.gpsLat}&mlon=${caseData.gpsLng}#map=17/${caseData.gpsLat}/${caseData.gpsLng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-primary hover:underline flex items-center gap-1"
+                    >
+                      Open in OpenStreetMap ↗
+                    </a>
+                  </div>
+                )}
+
+                {caseData.premisesPhotoUrl && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-1.5 text-sm font-medium">
+                      <Camera className="h-3.5 w-3.5 text-primary" /> Premises Photo
+                    </div>
+                    <img
+                      src={caseData.premisesPhotoUrl}
+                      alt="Applicant premises"
+                      className="w-full rounded-lg border border-border/50 object-cover"
+                      style={{ maxHeight: "300px" }}
+                    />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           <Card className="border-border/50 bg-card/50 backdrop-blur">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-lg">

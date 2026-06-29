@@ -17,4 +17,12 @@ export interface CaseInput {
   loanAmount: number;
   /** @nullable */
   sessionToken?: string | null;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLng?: number | null;
+  /** @nullable */
+  gpsAccuracy?: number | null;
+  /** @nullable */
+  premisesPhotoUrl?: string | null;
 }

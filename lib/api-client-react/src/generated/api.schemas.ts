@@ -68,6 +68,14 @@ export interface Case {
   agentNotes: AgentNote[];
   /** @nullable */
   assignedOfficer?: string | null;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLng?: number | null;
+  /** @nullable */
+  gpsAccuracy?: number | null;
+  /** @nullable */
+  premisesPhotoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -90,6 +98,14 @@ export interface CaseInput {
   loanAmount: number;
   /** @nullable */
   sessionToken?: string | null;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLng?: number | null;
+  /** @nullable */
+  gpsAccuracy?: number | null;
+  /** @nullable */
+  premisesPhotoUrl?: string | null;
 }
 
 export type CaseUpdateStatus = typeof CaseUpdateStatus[keyof typeof CaseUpdateStatus];

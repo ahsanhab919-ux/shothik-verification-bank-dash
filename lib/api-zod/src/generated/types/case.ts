@@ -22,6 +22,14 @@ export interface Case {
   agentNotes: AgentNote[];
   /** @nullable */
   assignedOfficer?: string | null;
+  /** @nullable */
+  gpsLat?: number | null;
+  /** @nullable */
+  gpsLng?: number | null;
+  /** @nullable */
+  gpsAccuracy?: number | null;
+  /** @nullable */
+  premisesPhotoUrl?: string | null;
   createdAt: string;
   updatedAt: string;
 }

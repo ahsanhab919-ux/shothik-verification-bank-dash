@@ -1,16 +1,29 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Link, useLocation } from "wouter";
 import { useCreateCase } from "@workspace/api-client-react";
-import { ShieldCheck, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Copy, Check } from "lucide-react";
+import { ShieldCheck, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Copy, Check, MapPin, Camera, X, Navigation, AlertCircle } from "lucide-react";
 import { PasskeyPrompt } from "@/components/PasskeyPrompt";
 
-type Step = 1 | 2 | 3 | 4;
+type Step = 1 | 2 | 3 | 4 | 5;
 
 interface FormData {
   nidNumber: string;
   applicantName: string;
   claimedAddress: string;
   loanAmount: string;
+}
+
+interface LocationData {
+  lat: number | null;
+  lng: number | null;
+  accuracy: number | null;
+  status: "idle" | "loading" | "success" | "denied" | "error";
+  error?: string;
+}
+
+interface PhotoData {
+  dataUrl: string | null;
+  capturing: boolean;
 }
 
 const LOAN_OPTIONS = [
@@ -22,12 +35,13 @@ const LOAN_OPTIONS = [
   { value: "custom", label: "Custom amount" },
 ];
 
+const STEPS = ["NID Verification", "Personal Info", "Verify Home", "Loan Details", "Confirmation"];
+
 function ProgressBar({ step }: { step: Step }) {
-  const steps = ["NID Verification", "Personal Info", "Loan Details", "Confirmation"];
   return (
     <div className="w-full mb-8">
       <div className="flex items-center justify-between mb-2">
-        {steps.map((label, i) => (
+        {STEPS.map((label, i) => (
           <div key={i} className="flex flex-col items-center gap-1 flex-1">
             <div
               className={`h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
@@ -50,11 +64,27 @@ function ProgressBar({ step }: { step: Step }) {
       <div className="h-1.5 bg-muted rounded-full overflow-hidden">
         <div
           className="h-full bg-primary transition-all duration-500 ease-out rounded-full"
-          style={{ width: `${((step - 1) / 3) * 100}%` }}
+          style={{ width: `${((step - 1) / 4) * 100}%` }}
         />
       </div>
     </div>
   );
+}
+
+function compressPhoto(dataUrl: string, maxWidth = 1024, quality = 0.75): Promise<string> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, maxWidth / img.width);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", quality));
+    };
+    img.src = dataUrl;
+  });
 }
 
 export default function Apply() {
@@ -72,6 +102,11 @@ export default function Apply() {
   const [createdCaseId, setCreatedCaseId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
   const [passkeyDone, setPasskeyDone] = useState(false);
+
+  const [location, setLocation] = useState<LocationData>({ lat: null, lng: null, accuracy: null, status: "idle" });
+  const [photo, setPhoto] = useState<PhotoData>({ dataUrl: null, capturing: false });
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
 
   const createCase = useCreateCase();
 
@@ -96,8 +131,7 @@ export default function Apply() {
     return Object.keys(e).length === 0;
   }
 
-  function validateStep3() {
-    const amount = loanPreset === "custom" ? Number(customAmount) : Number(loanPreset);
+  function validateStep4() {
     const e: Partial<FormData> = {};
     if (!loanPreset) e.loanAmount = "Please select a loan amount";
     else if (loanPreset === "custom" && (!customAmount || Number(customAmount) < 10000))
@@ -106,14 +140,78 @@ export default function Apply() {
     return Object.keys(e).length === 0;
   }
 
+  const requestLocation = useCallback(() => {
+    setLocation({ lat: null, lng: null, accuracy: null, status: "loading" });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocation({
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+          accuracy: Math.round(pos.coords.accuracy),
+          status: "success",
+        });
+      },
+      (err) => {
+        setLocation({
+          lat: null, lng: null, accuracy: null,
+          status: err.code === 1 ? "denied" : "error",
+          error: err.code === 1 ? "Location access was denied" : "Could not get location",
+        });
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  }, []);
+
+  const startCamera = useCallback(async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        videoRef.current.play();
+      }
+      setPhoto((p) => ({ ...p, capturing: true }));
+    } catch {
+      setPhoto((p) => ({ ...p, capturing: false }));
+    }
+  }, []);
+
+  const stopCamera = useCallback(() => {
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    setPhoto((p) => ({ ...p, capturing: false }));
+  }, []);
+
+  const capturePhoto = useCallback(async () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = videoRef.current.videoWidth;
+    canvas.height = videoRef.current.videoHeight;
+    canvas.getContext("2d")!.drawImage(videoRef.current, 0, 0);
+    const raw = canvas.toDataURL("image/jpeg", 0.9);
+    const compressed = await compressPhoto(raw);
+    stopCamera();
+    setPhoto({ dataUrl: compressed, capturing: false });
+  }, [stopCamera]);
+
+  const retakePhoto = useCallback(() => {
+    setPhoto({ dataUrl: null, capturing: false });
+  }, []);
+
   function next() {
     if (step === 1 && !validateStep1()) return;
     if (step === 2 && !validateStep2()) return;
     if (step === 3) {
-      if (!validateStep3()) return;
+      stopCamera();
+      setStep(4);
+      return;
+    }
+    if (step === 4) {
+      if (!validateStep4()) return;
       const amount = loanPreset === "custom" ? Number(customAmount) : Number(loanPreset);
       set("loanAmount", String(amount));
-      // Submit
       createCase.mutate(
         {
           data: {
@@ -121,18 +219,27 @@ export default function Apply() {
             applicantName: form.applicantName.trim(),
             claimedAddress: form.claimedAddress.trim(),
             loanAmount: amount,
+            gpsLat: location.lat ?? undefined,
+            gpsLng: location.lng ?? undefined,
+            gpsAccuracy: location.accuracy ?? undefined,
+            premisesPhotoUrl: photo.dataUrl ?? undefined,
           },
         },
         {
           onSuccess: (data) => {
             setCreatedCaseId(data.id);
-            setStep(4);
+            setStep(5);
           },
         }
       );
       return;
     }
-    setStep((s) => (s < 4 ? ((s + 1) as Step) : s));
+    setStep((s) => (s < 5 ? ((s + 1) as Step) : s));
+  }
+
+  function back() {
+    if (step === 4) { stopCamera(); }
+    setStep((s) => (s > 1 ? ((s - 1) as Step) : s));
   }
 
   function copyId() {
@@ -145,7 +252,6 @@ export default function Apply() {
 
   return (
     <div className="min-h-screen bg-muted/30 flex flex-col">
-      {/* Header */}
       <header className="border-b bg-white/80 backdrop-blur sticky top-0 z-50">
         <div className="max-w-2xl mx-auto px-4 h-16 flex items-center gap-3">
           <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">
@@ -160,7 +266,7 @@ export default function Apply() {
 
       <main className="flex-1 flex flex-col items-center py-10 px-4">
         <div className="w-full max-w-lg">
-          {step < 4 && <ProgressBar step={step} />}
+          {step < 5 && <ProgressBar step={step} />}
 
           <div className="bg-white rounded-2xl border shadow-sm p-6 sm:p-8">
             {/* Step 1 — NID */}
@@ -224,8 +330,143 @@ export default function Apply() {
               </div>
             )}
 
-            {/* Step 3 — Loan Details */}
+            {/* Step 3 — Verify Home */}
             {step === 3 && (
+              <div className="space-y-6">
+                <div>
+                  <h2 className="text-xl font-bold mb-1">Verify Your Home</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Share your location and a photo of your house to speed up verification. Both are optional but recommended.
+                  </p>
+                </div>
+
+                {/* GPS Section */}
+                <div className="border rounded-xl p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Navigation className="h-4 w-4 text-primary" />
+                    <span className="font-medium text-sm">GPS Location</span>
+                    {location.status === "success" && (
+                      <span className="ml-auto text-xs text-emerald-600 font-medium flex items-center gap-1">
+                        <CheckCircle2 className="h-3 w-3" /> Captured
+                      </span>
+                    )}
+                  </div>
+
+                  {location.status === "idle" && (
+                    <button
+                      onClick={requestLocation}
+                      className="w-full border border-primary/30 text-primary bg-primary/5 hover:bg-primary/10 rounded-lg py-2.5 text-sm font-medium transition-all flex items-center justify-center gap-2"
+                    >
+                      <MapPin className="h-4 w-4" />
+                      Share My Location
+                    </button>
+                  )}
+
+                  {location.status === "loading" && (
+                    <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Getting location…
+                    </div>
+                  )}
+
+                  {location.status === "success" && (
+                    <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs font-mono text-emerald-700 space-y-1">
+                      <div>Lat: {location.lat?.toFixed(6)}</div>
+                      <div>Lng: {location.lng?.toFixed(6)}</div>
+                      <div>Accuracy: ±{location.accuracy}m</div>
+                    </div>
+                  )}
+
+                  {(location.status === "denied" || location.status === "error") && (
+                    <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700 flex items-start gap-2">
+                      <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                      <div>
+                        <p className="font-medium">{location.error}</p>
+                        <p className="mt-0.5 text-amber-600">You can still continue — the officer will verify manually.</p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Camera Section */}
+                <div className="border rounded-xl p-4 space-y-3">
+                  <div className="flex items-center gap-2">
+                    <Camera className="h-4 w-4 text-primary" />
+                    <span className="font-medium text-sm">Photo of Your House</span>
+                    {photo.dataUrl && (
+                      <span className="ml-auto text-xs text-emerald-600 font-medium flex items-center gap-1">
+                        <CheckCircle2 className="h-3 w-3" /> Captured
+                      </span>
+                    )}
+                  </div>
+
+                  {!photo.capturing && !photo.dataUrl && (
+                    <button
+                      onClick={startCamera}
+                      className="w-full border border-primary/30 text-primary bg-primary/5 hover:bg-primary/10 rounded-lg py-2.5 text-sm font-medium transition-all flex items-center justify-center gap-2"
+                    >
+                      <Camera className="h-4 w-4" />
+                      Open Camera
+                    </button>
+                  )}
+
+                  {photo.capturing && (
+                    <div className="space-y-2">
+                      <div className="relative rounded-lg overflow-hidden bg-black">
+                        <video
+                          ref={videoRef}
+                          autoPlay
+                          playsInline
+                          muted
+                          className="w-full rounded-lg"
+                          style={{ maxHeight: "240px", objectFit: "cover" }}
+                        />
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          onClick={capturePhoto}
+                          className="flex-1 bg-primary text-white rounded-lg py-2.5 text-sm font-medium flex items-center justify-center gap-2 hover:bg-primary/90 transition-colors"
+                        >
+                          <Camera className="h-4 w-4" />
+                          Take Photo
+                        </button>
+                        <button
+                          onClick={stopCamera}
+                          className="border rounded-lg px-3 py-2.5 text-sm text-muted-foreground hover:bg-muted/50 transition-colors"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {photo.dataUrl && !photo.capturing && (
+                    <div className="space-y-2">
+                      <img
+                        src={photo.dataUrl}
+                        alt="Premises photo"
+                        className="w-full rounded-lg object-cover"
+                        style={{ maxHeight: "200px" }}
+                      />
+                      <button
+                        onClick={retakePhoto}
+                        className="w-full border rounded-lg py-2 text-sm text-muted-foreground hover:bg-muted/50 transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Retake Photo
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                <p className="text-xs text-muted-foreground text-center">
+                  Providing location and photo helps the bank officer verify your address faster and may speed up approval.
+                </p>
+              </div>
+            )}
+
+            {/* Step 4 — Loan Details */}
+            {step === 4 && (
               <div className="space-y-5">
                 <div>
                   <h2 className="text-xl font-bold mb-1">Loan Details</h2>
@@ -277,12 +518,24 @@ export default function Apply() {
                     <span>Applicant</span>
                     <span>{form.applicantName}</span>
                   </div>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Location verified</span>
+                    <span className={location.status === "success" ? "text-emerald-600 font-medium" : "text-amber-600"}>
+                      {location.status === "success" ? "✓ GPS captured" : "Not provided"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>House photo</span>
+                    <span className={photo.dataUrl ? "text-emerald-600 font-medium" : "text-amber-600"}>
+                      {photo.dataUrl ? "✓ Photo taken" : "Not provided"}
+                    </span>
+                  </div>
                 </div>
               </div>
             )}
 
-            {/* Step 4 — Success */}
-            {step === 4 && (
+            {/* Step 5 — Success */}
+            {step === 5 && (
               <div className="text-center space-y-5">
                 <div className="h-16 w-16 rounded-full bg-green-100 flex items-center justify-center mx-auto">
                   <CheckCircle2 className="h-8 w-8 text-green-600" />
@@ -328,11 +581,11 @@ export default function Apply() {
             )}
 
             {/* Nav buttons */}
-            {step < 4 && (
+            {step < 5 && (
               <div className="flex items-center justify-between mt-8 pt-6 border-t">
                 {step > 1 ? (
                   <button
-                    onClick={() => setStep((s) => (s > 1 ? ((s - 1) as Step) : s))}
+                    onClick={back}
                     className="flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
                   >
                     <ArrowLeft className="h-4 w-4" />
@@ -354,9 +607,14 @@ export default function Apply() {
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Submitting…
                     </>
-                  ) : step === 3 ? (
+                  ) : step === 4 ? (
                     <>
                       Submit Application
+                      <ArrowRight className="h-4 w-4" />
+                    </>
+                  ) : step === 3 ? (
+                    <>
+                      Continue
                       <ArrowRight className="h-4 w-4" />
                     </>
                   ) : (

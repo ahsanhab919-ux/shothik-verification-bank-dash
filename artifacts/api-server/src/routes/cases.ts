@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, and, ilike, sql, count, avg } from "drizzle-orm";
+import { eq, and, sql, count } from "drizzle-orm";
 import { db, casesTable } from "@workspace/db";
 import {
   CreateCaseBody,
@@ -12,6 +12,27 @@ import {
 import { createNotification } from "../lib/notifier";
 
 const router: IRouter = Router();
+
+const BD_BOUNDS = { latMin: 20.59, latMax: 26.64, lngMin: 88.01, lngMax: 92.68 };
+
+function computeGpsLayerScore(lat: number, lng: number, accuracy: number | null) {
+  const inBangladesh =
+    lat >= BD_BOUNDS.latMin && lat <= BD_BOUNDS.latMax &&
+    lng >= BD_BOUNDS.lngMin && lng <= BD_BOUNDS.lngMax;
+
+  if (!inBangladesh) {
+    return {
+      status: "fail" as const,
+      score: 0,
+      details: { inBangladesh: false, lat, lng, accuracyMeters: accuracy },
+    };
+  }
+
+  const acc = accuracy ?? 999;
+  if (acc <= 50) return { status: "pass" as const, score: 92, details: { inBangladesh: true, lat, lng, accuracyMeters: acc } };
+  if (acc <= 150) return { status: "pass" as const, score: 74, details: { inBangladesh: true, lat, lng, accuracyMeters: acc } };
+  return { status: "review" as const, score: 50, details: { inBangladesh: true, lat, lng, accuracyMeters: acc, note: "Low accuracy — manual review recommended" } };
+}
 
 router.get("/cases", async (req, res): Promise<void> => {
   const page = Math.max(1, parseInt(String(req.query.page ?? "1"), 10) || 1);
@@ -52,7 +73,43 @@ router.post("/cases", async (req, res): Promise<void> => {
     return;
   }
 
-  const { applicantName, nidNumber, claimedAddress, loanAmount } = parsed.data;
+  const { applicantName, nidNumber, claimedAddress, loanAmount, gpsLat, gpsLng, gpsAccuracy, premisesPhotoUrl } = parsed.data;
+
+  const layerScores: Record<string, unknown> = {};
+  const agentNotes: unknown[] = [];
+  let trustScore = 0;
+
+  if (gpsLat != null && gpsLng != null) {
+    const gpsScore = computeGpsLayerScore(gpsLat, gpsLng, gpsAccuracy ?? null);
+    layerScores.gps = gpsScore;
+    trustScore = Math.max(trustScore, gpsScore.score);
+    agentNotes.push({
+      agent: "GPS_VERIFIER",
+      timestamp: new Date().toISOString(),
+      severity: gpsScore.status === "fail" ? "error" : gpsScore.status === "review" ? "warning" : "info",
+      message: gpsScore.status === "pass"
+        ? `GPS fix confirmed inside Bangladesh (accuracy: ${gpsAccuracy ?? "?"}m)`
+        : gpsScore.status === "review"
+        ? `GPS in Bangladesh but low accuracy (${gpsAccuracy ?? "?"}m) — manual review recommended`
+        : "GPS coordinates fall outside Bangladesh boundary — flagged for review",
+    });
+  } else {
+    agentNotes.push({
+      agent: "GPS_VERIFIER",
+      timestamp: new Date().toISOString(),
+      severity: "warning",
+      message: "No GPS data provided — applicant declined location permission or submitted from desktop",
+    });
+  }
+
+  if (premisesPhotoUrl) {
+    agentNotes.push({
+      agent: "PHOTO_VERIFIER",
+      timestamp: new Date().toISOString(),
+      severity: "info",
+      message: "Premises photo submitted — pending officer visual inspection",
+    });
+  }
 
   const [row] = await db
     .insert(casesTable)
@@ -62,10 +119,14 @@ router.post("/cases", async (req, res): Promise<void> => {
       claimedAddress,
       loanAmount,
       status: "pending",
-      trustScore: 0,
-      layerScores: {},
+      trustScore,
+      layerScores,
       fallbacks: [],
-      agentNotes: [],
+      agentNotes,
+      gpsLat: gpsLat ?? null,
+      gpsLng: gpsLng ?? null,
+      gpsAccuracy: gpsAccuracy ?? null,
+      premisesPhotoUrl: premisesPhotoUrl ?? null,
     })
     .returning();
 
@@ -156,6 +217,10 @@ function serializeCase(row: typeof casesTable.$inferSelect) {
     fallbacks: row.fallbacks ?? [],
     agentNotes: (row.agentNotes as unknown[]) ?? [],
     assignedOfficer: row.assignedOfficer ?? null,
+    gpsLat: row.gpsLat ?? null,
+    gpsLng: row.gpsLng ?? null,
+    gpsAccuracy: row.gpsAccuracy ?? null,
+    premisesPhotoUrl: row.premisesPhotoUrl ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
