@@ -71,12 +71,11 @@ router.post("/cases/:id/appeals", async (req, res): Promise<void> => {
 router.get("/appeals", async (req, res): Promise<void> => {
   const status = req.query.status as string | undefined;
 
-  let query = db.select().from(appealsTable).orderBy(desc(appealsTable.createdAt));
-  if (status && ["pending", "upheld", "dismissed"].includes(status)) {
-    query = db.select().from(appealsTable).where(eq(appealsTable.status, status)).orderBy(desc(appealsTable.createdAt));
-  }
-
-  const rows = await query;
+  const rows = await (
+    status && ["pending", "upheld", "dismissed"].includes(status)
+      ? db.select().from(appealsTable).where(eq(appealsTable.status, status as "pending" | "upheld" | "dismissed")).orderBy(desc(appealsTable.createdAt))
+      : db.select().from(appealsTable).orderBy(desc(appealsTable.createdAt))
+  );
   res.json(rows.map(serializeAppeal));
 });
 

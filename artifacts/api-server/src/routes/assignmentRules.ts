@@ -61,7 +61,14 @@ function validateRuleUpdate(body: unknown): { data: Partial<{
 }> } | { error: string } {
   if (typeof body !== "object" || body === null) return { error: "Body must be an object" };
   const b = body as Record<string, unknown>;
-  const data: ReturnType<typeof validateRuleUpdate> extends { data: infer D } ? D : never = {};
+  const data: Partial<{
+    name: string;
+    conditionType: ConditionType;
+    conditionValue: string | null;
+    targetOfficer: string | null;
+    priority: number;
+    enabled: boolean;
+  }> = {};
   if ("name" in b) {
     if (typeof b.name !== "string" || b.name.trim() === "") return { error: "name must be a non-empty string" };
     data.name = b.name.trim();
