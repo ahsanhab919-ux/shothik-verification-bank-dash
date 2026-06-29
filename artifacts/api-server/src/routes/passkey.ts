@@ -5,9 +5,14 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
-import { eq, lt } from "drizzle-orm";
-import { db, passkeyCredentialsTable, passkeyChallengesTable, sessionsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
+import { db, passkeyCredentialsTable, sessionsTable } from "@workspace/db";
 import { randomBytes } from "crypto";
+import {
+  storeChallenge,
+  consumeChallenge,
+  pruneExpiredChallenges,
+} from "../lib/challengeStore";
 
 const router: IRouter = Router();
 
@@ -19,46 +24,9 @@ const RP_ORIGIN = process.env.RELYING_PARTY_ORIGIN ??
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : "http://localhost");
 
-const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-
-async function storeChallenge(
-  key: string,
-  challenge: string,
-  credentialType: "customer" | "officer" | null,
-): Promise<void> {
-  const expiresAt = new Date(Date.now() + CHALLENGE_TTL_MS);
-  await db
-    .insert(passkeyChallengesTable)
-    .values({ key, challenge, credentialType, expiresAt })
-    .onConflictDoUpdate({
-      target: passkeyChallengesTable.key,
-      set: { challenge, credentialType, expiresAt },
-    });
-}
-
-async function consumeChallenge(key: string): Promise<{ challenge: string; credentialType: string | null } | null> {
-  const [entry] = await db
-    .select()
-    .from(passkeyChallengesTable)
-    .where(eq(passkeyChallengesTable.key, key));
-
-  if (!entry) return null;
-
-  await db.delete(passkeyChallengesTable).where(eq(passkeyChallengesTable.key, key));
-
-  if (entry.expiresAt < new Date()) return null;
-  return { challenge: entry.challenge, credentialType: entry.credentialType };
-}
-
-async function pruneExpiredChallenges(): Promise<void> {
-  await db.delete(passkeyChallengesTable).where(lt(passkeyChallengesTable.expiresAt, new Date()));
-}
-
 function base64urlToBuffer(s: string): Buffer {
   return Buffer.from(s, "base64url");
 }
-
-const OFFICER_ENROLLMENT_SECRET = process.env.OFFICER_ENROLLMENT_SECRET;
 
 router.post("/auth/passkey/registration-options", async (req, res): Promise<void> => {
   const { credentialType, caseId, officerName, enrollmentSecret } = req.body as {
@@ -81,6 +49,7 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
       res.status(400).json({ error: "officerName required for officer registration" });
       return;
     }
+    const OFFICER_ENROLLMENT_SECRET = process.env.OFFICER_ENROLLMENT_SECRET;
     if (OFFICER_ENROLLMENT_SECRET && enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
       res.status(403).json({ error: "Invalid enrollment secret." });
       return;
@@ -133,6 +102,7 @@ router.post("/auth/passkey/verify-registration", async (req, res): Promise<void>
   };
 
   if (credentialType === "officer") {
+    const OFFICER_ENROLLMENT_SECRET = process.env.OFFICER_ENROLLMENT_SECRET;
     if (OFFICER_ENROLLMENT_SECRET && enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
       res.status(403).json({ error: "Invalid enrollment secret." });
       return;

@@ -1,0 +1,535 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import request from "supertest";
+
+const {
+  mockInsert,
+  mockSelect,
+  mockDelete,
+  mockUpdate,
+  challengeMap,
+  mockStoreChallenge,
+  mockConsumeChallenge,
+  mockPruneExpiredChallenges,
+  mockGenerateRegistrationOptions,
+  mockVerifyRegistrationResponse,
+  mockGenerateAuthenticationOptions,
+  mockVerifyAuthenticationResponse,
+} = vi.hoisted(() => {
+  const challengeMap = new Map<
+    string,
+    { challenge: string; credentialType: string | null }
+  >();
+
+  const mockInsert = vi.fn();
+  const mockSelect = vi.fn();
+  const mockDelete = vi.fn();
+  const mockUpdate = vi.fn();
+
+  const mockStoreChallenge = vi.fn(
+    async (key: string, challenge: string, credentialType: string | null) => {
+      challengeMap.set(key, { challenge, credentialType });
+    },
+  );
+  const mockConsumeChallenge = vi.fn(async (key: string) => {
+    const entry = challengeMap.get(key);
+    if (!entry) return null;
+    challengeMap.delete(key);
+    return entry;
+  });
+  const mockPruneExpiredChallenges = vi.fn().mockResolvedValue(undefined);
+
+  const mockGenerateRegistrationOptions = vi.fn().mockResolvedValue({
+    challenge: "mock-reg-challenge",
+    rp: { name: "Shothik", id: "localhost" },
+    user: { id: "user-id", name: "test", displayName: "test" },
+    pubKeyCredParams: [],
+    timeout: 60000,
+    excludeCredentials: [],
+    authenticatorSelection: {},
+    attestation: "none",
+  });
+  const mockVerifyRegistrationResponse = vi.fn();
+  const mockGenerateAuthenticationOptions = vi.fn().mockResolvedValue({
+    challenge: "mock-auth-challenge",
+    rpId: "localhost",
+    allowCredentials: [],
+    userVerification: "required",
+    timeout: 60000,
+  });
+  const mockVerifyAuthenticationResponse = vi.fn();
+
+  return {
+    mockInsert,
+    mockSelect,
+    mockDelete,
+    mockUpdate,
+    challengeMap,
+    mockStoreChallenge,
+    mockConsumeChallenge,
+    mockPruneExpiredChallenges,
+    mockGenerateRegistrationOptions,
+    mockVerifyRegistrationResponse,
+    mockGenerateAuthenticationOptions,
+    mockVerifyAuthenticationResponse,
+  };
+});
+
+vi.mock("@simplewebauthn/server", () => ({
+  generateRegistrationOptions: mockGenerateRegistrationOptions,
+  verifyRegistrationResponse: mockVerifyRegistrationResponse,
+  generateAuthenticationOptions: mockGenerateAuthenticationOptions,
+  verifyAuthenticationResponse: mockVerifyAuthenticationResponse,
+}));
+
+vi.mock("@workspace/db", () => ({
+  db: {
+    insert: mockInsert,
+    select: mockSelect,
+    delete: mockDelete,
+    update: mockUpdate,
+  },
+  passkeyCredentialsTable: {
+    credentialId: "cred_id",
+    id: "id",
+    officerName: "officer_name",
+  },
+  passkeyChallengesTable: { key: "key", expiresAt: "expires_at" },
+  sessionsTable: {},
+}));
+
+vi.mock("drizzle-orm", () => ({
+  eq: vi.fn((col: unknown, val: unknown) => ({ col, val, op: "eq" })),
+  lt: vi.fn((col: unknown, val: unknown) => ({ col, val, op: "lt" })),
+}));
+
+vi.mock("../lib/challengeStore.js", () => ({
+  CHALLENGE_TTL_MS: 300_000,
+  storeChallenge: mockStoreChallenge,
+  consumeChallenge: mockConsumeChallenge,
+  pruneExpiredChallenges: mockPruneExpiredChallenges,
+}));
+
+import { buildApp } from "../test-utils/app.js";
+
+function makeSelectReturning(rows: unknown[]) {
+  return {
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue(rows),
+    }),
+  };
+}
+
+function makeInsertOk() {
+  return {
+    values: vi.fn().mockReturnValue({
+      onConflictDoUpdate: vi.fn().mockResolvedValue(undefined),
+    }),
+  };
+}
+
+function makeDeleteOk() {
+  return { where: vi.fn().mockResolvedValue(undefined) };
+}
+
+function makeUpdateOk(returnSet?: ReturnType<typeof vi.fn>) {
+  const setFn = returnSet ?? vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+  return { set: setFn };
+}
+
+describe("POST /api/auth/passkey/registration-options", () => {
+  let app: ReturnType<typeof buildApp>;
+
+  beforeEach(() => {
+    challengeMap.clear();
+    vi.clearAllMocks();
+
+    mockInsert.mockReturnValue(makeInsertOk());
+    mockSelect.mockReturnValue(makeSelectReturning([]));
+    mockDelete.mockReturnValue(makeDeleteOk());
+
+    mockGenerateRegistrationOptions.mockResolvedValue({
+      challenge: "mock-reg-challenge",
+      rp: { name: "Shothik", id: "localhost" },
+      user: { id: "user-id", name: "test", displayName: "test" },
+      pubKeyCredParams: [],
+      timeout: 60000,
+      excludeCredentials: [],
+      authenticatorSelection: {},
+      attestation: "none",
+    });
+
+    mockStoreChallenge.mockImplementation(
+      async (key: string, challenge: string, credentialType: string | null) => {
+        challengeMap.set(key, { challenge, credentialType });
+      },
+    );
+
+    app = buildApp();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 400 when credentialType is missing", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/registration-options")
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/credentialType/i);
+  });
+
+  it("returns 400 when credentialType is invalid", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/registration-options")
+      .send({ credentialType: "admin" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/credentialType/i);
+  });
+
+  it("returns 400 when customer registration is missing caseId", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/registration-options")
+      .send({ credentialType: "customer" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/caseId/i);
+  });
+
+  it("returns 400 when officer registration is missing officerName", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/registration-options")
+      .send({ credentialType: "officer" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/officerName/i);
+  });
+
+  it("returns 403 when enrollment secret is wrong", async () => {
+    const original = process.env.OFFICER_ENROLLMENT_SECRET;
+    process.env.OFFICER_ENROLLMENT_SECRET = "correct-secret";
+
+    try {
+      const res = await request(app)
+        .post("/api/auth/passkey/registration-options")
+        .send({
+          credentialType: "officer",
+          officerName: "alice",
+          enrollmentSecret: "wrong-secret",
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body.error).toMatch(/enrollment secret/i);
+    } finally {
+      if (original === undefined) {
+        delete process.env.OFFICER_ENROLLMENT_SECRET;
+      } else {
+        process.env.OFFICER_ENROLLMENT_SECRET = original;
+      }
+    }
+  });
+
+  it("returns 200 for officer registration when enrollment secret env var is not set", async () => {
+    const original = process.env.OFFICER_ENROLLMENT_SECRET;
+    delete process.env.OFFICER_ENROLLMENT_SECRET;
+
+    try {
+      const res = await request(app)
+        .post("/api/auth/passkey/registration-options")
+        .send({ credentialType: "officer", officerName: "alice" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.challenge).toBeDefined();
+    } finally {
+      if (original !== undefined) {
+        process.env.OFFICER_ENROLLMENT_SECRET = original;
+      }
+    }
+  });
+
+  it("returns 200 for valid customer registration and stores challenge", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/registration-options")
+      .send({ credentialType: "customer", caseId: 42 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.challenge).toBeDefined();
+    expect(mockStoreChallenge).toHaveBeenCalledWith(
+      "reg_customer_42",
+      "mock-reg-challenge",
+      null,
+    );
+  });
+
+  it("returns 200 for valid officer registration with correct enrollment secret", async () => {
+    const original = process.env.OFFICER_ENROLLMENT_SECRET;
+    process.env.OFFICER_ENROLLMENT_SECRET = "secret123";
+
+    try {
+      const res = await request(app)
+        .post("/api/auth/passkey/registration-options")
+        .send({
+          credentialType: "officer",
+          officerName: "bob",
+          enrollmentSecret: "secret123",
+        });
+
+      expect(res.status).toBe(200);
+      expect(mockStoreChallenge).toHaveBeenCalledWith(
+        "reg_officer_bob",
+        "mock-reg-challenge",
+        null,
+      );
+    } finally {
+      if (original === undefined) {
+        delete process.env.OFFICER_ENROLLMENT_SECRET;
+      } else {
+        process.env.OFFICER_ENROLLMENT_SECRET = original;
+      }
+    }
+  });
+});
+
+describe("POST /api/auth/passkey/authentication-options", () => {
+  let app: ReturnType<typeof buildApp>;
+
+  beforeEach(() => {
+    challengeMap.clear();
+    vi.clearAllMocks();
+
+    mockGenerateAuthenticationOptions.mockResolvedValue({
+      challenge: "mock-auth-challenge",
+      rpId: "localhost",
+      allowCredentials: [],
+      userVerification: "required",
+      timeout: 60000,
+    });
+
+    mockStoreChallenge.mockImplementation(
+      async (key: string, challenge: string, credentialType: string | null) => {
+        challengeMap.set(key, { challenge, credentialType });
+      },
+    );
+
+    app = buildApp();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 400 when credentialType is missing", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/authentication-options")
+      .send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/credentialType/i);
+  });
+
+  it("returns 400 when credentialType is invalid", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/authentication-options")
+      .send({ credentialType: "superuser" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/credentialType/i);
+  });
+
+  it("returns 200 and includes _authNonce for valid customer request", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/authentication-options")
+      .send({ credentialType: "customer" });
+
+    expect(res.status).toBe(200);
+    expect(res.body._authNonce).toBeDefined();
+    expect(typeof res.body._authNonce).toBe("string");
+    expect(res.body._authNonce.length).toBeGreaterThan(0);
+  });
+
+  it("returns 200 and includes _authNonce for valid officer request", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/authentication-options")
+      .send({ credentialType: "officer" });
+
+    expect(res.status).toBe(200);
+    expect(res.body._authNonce).toBeDefined();
+    expect(res.body.challenge).toBe("mock-auth-challenge");
+  });
+
+  it("stores the challenge with the correct credentialType", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/authentication-options")
+      .send({ credentialType: "officer" });
+
+    expect(res.status).toBe(200);
+    const nonce = res.body._authNonce as string;
+    expect(mockStoreChallenge).toHaveBeenCalledWith(
+      `auth_${nonce}`,
+      "mock-auth-challenge",
+      "officer",
+    );
+  });
+});
+
+describe("POST /api/auth/passkey/verify-authentication", () => {
+  let app: ReturnType<typeof buildApp>;
+
+  beforeEach(() => {
+    challengeMap.clear();
+    vi.clearAllMocks();
+
+    mockInsert.mockReturnValue(makeInsertOk());
+    mockSelect.mockReturnValue(makeSelectReturning([]));
+    mockDelete.mockReturnValue(makeDeleteOk());
+    mockUpdate.mockReturnValue(makeUpdateOk());
+
+    mockConsumeChallenge.mockImplementation(async (key: string) => {
+      const entry = challengeMap.get(key);
+      if (!entry) return null;
+      challengeMap.delete(key);
+      return entry;
+    });
+
+    app = buildApp();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 400 when _authNonce is missing", async () => {
+    const res = await request(app)
+      .post("/api/auth/passkey/verify-authentication")
+      .send({ response: { id: "cred-id" } });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/nonce/i);
+  });
+
+  it("returns 400 with human-readable message when nonce is unknown or expired", async () => {
+    mockConsumeChallenge.mockResolvedValueOnce(null);
+
+    const res = await request(app)
+      .post("/api/auth/passkey/verify-authentication")
+      .send({ response: { id: "cred-id" }, _authNonce: "unknown-nonce" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/expired|invalid/i);
+  });
+
+  it("returns 400 when credentialType mismatches (customer credential used for officer challenge)", async () => {
+    mockConsumeChallenge.mockResolvedValueOnce({
+      challenge: "the-challenge",
+      credentialType: "officer",
+    });
+
+    mockSelect.mockReturnValue(
+      makeSelectReturning([
+        {
+          id: 1,
+          credentialId: "cred-id",
+          publicKey: Buffer.from("fake-pubkey").toString("base64url"),
+          counter: 0,
+          credentialType: "customer",
+          caseId: 99,
+          officerName: null,
+        },
+      ]),
+    );
+
+    const res = await request(app)
+      .post("/api/auth/passkey/verify-authentication")
+      .send({ response: { id: "cred-id" }, _authNonce: "any-nonce" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/mismatch/i);
+  });
+
+  it("returns 200 on happy path for officer: counter updated and session token issued", async () => {
+    mockConsumeChallenge.mockResolvedValueOnce({
+      challenge: "the-challenge",
+      credentialType: "officer",
+    });
+
+    mockSelect.mockReturnValue(
+      makeSelectReturning([
+        {
+          id: 7,
+          credentialId: "officer-cred-id",
+          publicKey: Buffer.from("fake-pubkey").toString("base64url"),
+          counter: 5,
+          credentialType: "officer",
+          caseId: null,
+          officerName: "alice",
+        },
+      ]),
+    );
+
+    const updateSetFn = vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue(undefined),
+    });
+    mockUpdate.mockReturnValue({ set: updateSetFn });
+    mockInsert.mockReturnValue(makeInsertOk());
+
+    mockVerifyAuthenticationResponse.mockResolvedValueOnce({
+      verified: true,
+      authenticationInfo: { newCounter: 6 },
+    });
+
+    const res = await request(app)
+      .post("/api/auth/passkey/verify-authentication")
+      .send({ response: { id: "officer-cred-id" }, _authNonce: "valid-nonce" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.verified).toBe(true);
+    expect(res.body.officerName).toBe("alice");
+    expect(typeof res.body.sessionToken).toBe("string");
+    expect(res.body.sessionToken.length).toBeGreaterThan(0);
+    expect(updateSetFn).toHaveBeenCalledWith(
+      expect.objectContaining({ counter: 6 }),
+    );
+  });
+
+  it("returns 200 on happy path for customer: no session token issued", async () => {
+    mockConsumeChallenge.mockResolvedValueOnce({
+      challenge: "the-challenge",
+      credentialType: "customer",
+    });
+
+    mockSelect.mockReturnValue(
+      makeSelectReturning([
+        {
+          id: 3,
+          credentialId: "customer-cred-id",
+          publicKey: Buffer.from("fake-pubkey").toString("base64url"),
+          counter: 2,
+          credentialType: "customer",
+          caseId: 42,
+          officerName: null,
+        },
+      ]),
+    );
+
+    mockUpdate.mockReturnValue(makeUpdateOk());
+
+    mockVerifyAuthenticationResponse.mockResolvedValueOnce({
+      verified: true,
+      authenticationInfo: { newCounter: 3 },
+    });
+
+    const res = await request(app)
+      .post("/api/auth/passkey/verify-authentication")
+      .send({
+        response: { id: "customer-cred-id" },
+        _authNonce: "valid-nonce",
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.verified).toBe(true);
+    expect(res.body.caseId).toBe(42);
+    expect(res.body.sessionToken).toBeNull();
+  });
+});
