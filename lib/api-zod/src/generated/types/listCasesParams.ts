@@ -10,6 +10,7 @@ import type { ListCasesStatus } from './listCasesStatus';
 export type ListCasesParams = {
 status?: ListCasesStatus;
 search?: string;
+assignedOfficer?: string;
 page?: number;
 limit?: number;
 };

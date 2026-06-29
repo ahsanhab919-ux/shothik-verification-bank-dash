@@ -20,6 +20,8 @@ export interface Case {
   layerScores: CaseLayerScores;
   fallbacks: string[];
   agentNotes: AgentNote[];
+  /** @nullable */
+  assignedOfficer?: string | null;
   createdAt: string;
   updatedAt: string;
 }

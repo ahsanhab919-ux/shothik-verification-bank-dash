@@ -52,6 +52,10 @@ paths:
           schema:
             type: string
         - in: query
+          name: assignedOfficer
+          schema:
+            type: string
+        - in: query
           name: page
           schema:
             type: integer
@@ -352,6 +356,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentNote"
+        assignedOfficer:
+          type: ["string", "null"]
         createdAt:
           type: string
         updatedAt:
@@ -411,6 +417,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentNote"
+        assignedOfficer:
+          type: ["string", "null"]
 
     # ── Session ───────────────────────────────────────────────────────────────
     Session:

@@ -11,6 +11,7 @@ import { format } from "date-fns";
 import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, ShieldCheck, MapPin, CreditCard, User, Layers, History, Activity } from "lucide-react";
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
+import { AssignOfficerSelect } from "@/components/AssignOfficerSelect";
 
 export default function CaseDetail() {
   const params = useParams();
@@ -148,7 +149,8 @@ export default function CaseDetail() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div>
+              <AssignOfficerSelect caseId={caseData.id} currentOfficer={caseData.assignedOfficer} />
+              <div className="border-t border-border/40 pt-4">
                 <div className="text-sm font-medium text-muted-foreground flex items-center gap-2 mb-1">
                   <User className="h-3 w-3" /> Full Name
                 </div>

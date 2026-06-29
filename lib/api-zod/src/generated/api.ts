@@ -25,6 +25,7 @@ export const listCasesQueryLimitDefault = 20;
 export const ListCasesQueryParams = zod.object({
   "status": zod.enum(['pending', 'processing', 'approved', 'rejected', 'review']).optional(),
   "search": zod.coerce.string().optional(),
+  "assignedOfficer": zod.coerce.string().optional(),
   "page": zod.coerce.number().default(listCasesQueryPageDefault),
   "limit": zod.coerce.number().default(listCasesQueryLimitDefault)
 })
@@ -50,6 +51,7 @@ export const ListCasesResponse = zod.object({
   "message": zod.string(),
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
+  "assignedOfficer": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })),
@@ -96,6 +98,7 @@ export const CreateCaseResponse = zod.object({
   "message": zod.string(),
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
+  "assignedOfficer": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -128,6 +131,7 @@ export const GetCaseResponse = zod.object({
   "message": zod.string(),
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
+  "assignedOfficer": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })
@@ -154,7 +158,8 @@ export const UpdateCaseBody = zod.object({
   "timestamp": zod.string(),
   "message": zod.string(),
   "severity": zod.enum(['info', 'warning', 'error'])
-})).optional()
+})).optional(),
+  "assignedOfficer": zod.string().nullish()
 })
 
 export const UpdateCaseResponse = zod.object({
@@ -177,6 +182,7 @@ export const UpdateCaseResponse = zod.object({
   "message": zod.string(),
   "severity": zod.enum(['info', 'warning', 'error'])
 })),
+  "assignedOfficer": zod.string().nullish(),
   "createdAt": zod.string(),
   "updatedAt": zod.string()
 })

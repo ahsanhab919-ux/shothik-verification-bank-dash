@@ -66,6 +66,8 @@ export interface Case {
   layerScores: CaseLayerScores;
   fallbacks: string[];
   agentNotes: AgentNote[];
+  /** @nullable */
+  assignedOfficer?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -109,6 +111,8 @@ export interface CaseUpdate {
   layerScores?: CaseUpdateLayerScores;
   fallbacks?: string[];
   agentNotes?: AgentNote[];
+  /** @nullable */
+  assignedOfficer?: string | null;
 }
 
 export type SessionStepData = { [key: string]: unknown };
@@ -212,6 +216,7 @@ export interface LogInput {
 export type ListCasesParams = {
 status?: ListCasesStatus;
 search?: string;
+assignedOfficer?: string;
 page?: number;
 limit?: number;
 };

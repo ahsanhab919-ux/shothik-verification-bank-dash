@@ -15,4 +15,6 @@ export interface CaseUpdate {
   layerScores?: CaseUpdateLayerScores;
   fallbacks?: string[];
   agentNotes?: AgentNote[];
+  /** @nullable */
+  assignedOfficer?: string | null;
 }

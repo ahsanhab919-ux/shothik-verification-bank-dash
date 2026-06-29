@@ -18,9 +18,11 @@ router.get("/cases", async (req, res): Promise<void> => {
   const offset = (page - 1) * limit;
   const status = req.query.status as string | undefined;
   const search = req.query.search as string | undefined;
+  const assignedOfficer = req.query.assignedOfficer as string | undefined;
 
   const conditions = [];
   if (status) conditions.push(eq(casesTable.status, status));
+  if (assignedOfficer) conditions.push(eq(casesTable.assignedOfficer, assignedOfficer));
   if (search) {
     conditions.push(
       sql`(${casesTable.applicantName} ilike ${"%" + search + "%"} OR ${casesTable.nidNumber} ilike ${"%" + search + "%"})`
@@ -107,6 +109,7 @@ router.patch("/cases/:id", async (req, res): Promise<void> => {
   if (parsed.data.layerScores != null) updates.layerScores = parsed.data.layerScores;
   if (parsed.data.fallbacks != null) updates.fallbacks = parsed.data.fallbacks;
   if (parsed.data.agentNotes != null) updates.agentNotes = parsed.data.agentNotes;
+  if ("assignedOfficer" in parsed.data) updates.assignedOfficer = parsed.data.assignedOfficer;
 
   if (Object.keys(updates).length === 0) {
     res.status(400).json({ error: "No fields to update" });
@@ -140,6 +143,7 @@ function serializeCase(row: typeof casesTable.$inferSelect) {
     layerScores: (row.layerScores as Record<string, unknown>) ?? {},
     fallbacks: row.fallbacks ?? [],
     agentNotes: (row.agentNotes as unknown[]) ?? [],
+    assignedOfficer: row.assignedOfficer ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

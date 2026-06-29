@@ -13,6 +13,7 @@ export const casesTable = pgTable("cases", {
   layerScores: jsonb("layer_scores").notNull().default({}),
   fallbacks: text("fallbacks").array().notNull().default([]),
   agentNotes: jsonb("agent_notes").notNull().default([]),
+  assignedOfficer: text("assigned_officer"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

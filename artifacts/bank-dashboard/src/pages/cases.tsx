@@ -34,6 +34,8 @@ import {
 import { StatusBadge, TrustScore } from "@/components/StatusBadge";
 import { NewCaseDialog } from "@/components/NewCaseDialog";
 import { AnalyticsReportDialog } from "@/components/AnalyticsReportDialog";
+import { WorkloadPanel } from "@/components/WorkloadPanel";
+import { OFFICERS } from "@/lib/officers";
 
 type SortField = "id" | "applicantName" | "loanAmount" | "trustScore" | "createdAt";
 type SortDir = "asc" | "desc";
@@ -92,12 +94,14 @@ export default function CasesPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [riskFilter, setRiskFilter] = useState("all");
+  const [officerFilter, setOfficerFilter] = useState("all");
   const [sortField, setSortField] = useState<SortField>("createdAt");
   const [sortDir, setSortDir] = useState<SortDir>("desc");
 
   const { data, isLoading } = useListCases({
     search: search || undefined,
     status: statusFilter !== "all" ? (statusFilter as any) : undefined,
+    assignedOfficer: officerFilter !== "all" ? officerFilter : undefined,
     limit: 200,
   });
 
@@ -136,12 +140,13 @@ export default function CasesPage() {
   }
 
   const hasActiveFilters =
-    search !== "" || statusFilter !== "all" || riskFilter !== "all";
+    search !== "" || statusFilter !== "all" || riskFilter !== "all" || officerFilter !== "all";
 
   function clearFilters() {
     setSearch("");
     setStatusFilter("all");
     setRiskFilter("all");
+    setOfficerFilter("all");
   }
 
   function exportCSV() {
@@ -199,6 +204,8 @@ export default function CasesPage() {
         </div>
       </div>
 
+      <div className="grid gap-6 lg:grid-cols-[1fr_260px]">
+      <div className="min-w-0">
       <Card className="border-border/50 bg-card/50 backdrop-blur">
         <CardContent className="p-0">
           {/* Filter bar */}
@@ -242,6 +249,24 @@ export default function CasesPage() {
                   {RISK_TIERS.map((t) => (
                     <SelectItem key={t.value} value={t.value}>
                       {t.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Officer */}
+            <div className="w-full sm:w-auto">
+              <Select value={officerFilter} onValueChange={setOfficerFilter}>
+                <SelectTrigger className="w-full sm:w-[185px] bg-background">
+                  <SelectValue placeholder="All Officers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Officers</SelectItem>
+                  <SelectItem value="__unassigned__">Unassigned</SelectItem>
+                  {OFFICERS.map((o) => (
+                    <SelectItem key={o.name} value={o.name}>
+                      {o.name}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -388,6 +413,12 @@ export default function CasesPage() {
           </div>
         </CardContent>
       </Card>
+      </div>
+      {/* Workload sidebar */}
+      <div className="hidden lg:block">
+        <WorkloadPanel />
+      </div>
+      </div>
     </div>
   );
 }
