@@ -62,6 +62,21 @@ function ReviewForm({
     }
   }
 
+  if (!reviewedBy) {
+    return (
+      <div className="mt-3 pt-3 border-t border-border/40">
+        <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+          <Gavel className="h-3.5 w-3.5 shrink-0" />
+          Select an officer profile in{" "}
+          <Link href="/my-queue" className="underline underline-offset-2 font-medium">
+            My Queue
+          </Link>{" "}
+          before submitting a review decision.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-3 pt-3 border-t border-border/40 space-y-2">
       <label className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block">
@@ -78,7 +93,7 @@ function ReviewForm({
         <Button
           size="sm"
           onClick={() => handleReview("upheld")}
-          disabled={loading}
+          disabled={loading || !reviewedBy}
           className="flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
         >
           <CheckCircle2 className="h-3.5 w-3.5" /> Uphold Appeal
@@ -87,7 +102,7 @@ function ReviewForm({
           size="sm"
           variant="destructive"
           onClick={() => handleReview("dismissed")}
-          disabled={loading}
+          disabled={loading || !reviewedBy}
           className="flex-1 gap-1.5"
         >
           <XCircle className="h-3.5 w-3.5" /> Dismiss
@@ -267,7 +282,18 @@ export default function AppealsPage() {
                         </div>
                       )}
 
-                      {appeal.status === "pending" && (!activeOfficer || activeOfficer === appeal.appealingOfficer) && (
+                      {appeal.status === "pending" && !activeOfficer && (
+                        <p className="mt-2 flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                          <Gavel className="h-3 w-3 shrink-0" />
+                          Select an officer in{" "}
+                          <Link href="/my-queue" className="underline underline-offset-2 font-medium">
+                            My Queue
+                          </Link>{" "}
+                          to review this appeal.
+                        </p>
+                      )}
+
+                      {appeal.status === "pending" && activeOfficer && activeOfficer === appeal.appealingOfficer && (
                         <p className="mt-2 text-xs text-muted-foreground italic">
                           A different officer must review this appeal.
                         </p>
