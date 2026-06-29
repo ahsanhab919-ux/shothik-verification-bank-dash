@@ -47,7 +47,7 @@ function ReviewForm({
     try {
       await reviewAppeal.mutateAsync({
         id: appealId,
-        data: { status, reviewedBy, reviewNote: note.trim() || null },
+        data: { status, reviewedBy, reviewNote: note.trim() || undefined },
       });
       queryClient.invalidateQueries({ queryKey: getListAppealsQueryKey() });
       toast({
@@ -102,9 +102,10 @@ export default function AppealsPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
+  const appealsParams = { status: statusFilter !== "all" ? (statusFilter as "pending" | "upheld" | "dismissed") : undefined };
   const { data: appeals = [], isLoading } = useListAppeals(
-    { status: statusFilter !== "all" ? (statusFilter as "pending" | "upheld" | "dismissed") : undefined },
-    { query: { refetchInterval: 10000 } }
+    appealsParams,
+    { query: { queryKey: getListAppealsQueryKey(appealsParams), refetchInterval: 10000 } }
   );
 
   const pendingCount = appeals.filter((a) => a.status === "pending").length;

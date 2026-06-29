@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useListCases } from "@workspace/api-client-react";
+import { useListCases, getListCasesQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -60,7 +60,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 export function OutcomesChart() {
   const { data, isLoading } = useListCases(
     { limit: 1000 },
-    { query: { refetchInterval: 60000 } }
+    { query: { queryKey: getListCasesQueryKey({ limit: 1000 }), refetchInterval: 60000 } }
   );
 
   const chartData: DayStat[] = useMemo(() => {

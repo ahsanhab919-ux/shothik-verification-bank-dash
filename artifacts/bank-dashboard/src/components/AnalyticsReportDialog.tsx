@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { useListCases } from "@workspace/api-client-react";
+import { useListCases, getListCasesQueryKey } from "@workspace/api-client-react";
 import {
   Dialog,
   DialogContent,
@@ -161,7 +161,7 @@ export function AnalyticsReportDialog() {
   const [month, setMonth] = useState(CURRENT_MONTH);
   const [year, setYear] = useState(CURRENT_YEAR);
 
-  const { data, isLoading } = useListCases({ limit: 1000 }, { query: { enabled: open } });
+  const { data, isLoading } = useListCases({ limit: 1000 }, { query: { queryKey: getListCasesQueryKey({ limit: 1000 }), enabled: open } });
 
   const periodCases = useMemo(() => {
     if (!data?.cases) return [];

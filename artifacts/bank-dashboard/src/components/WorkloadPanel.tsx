@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { useListCases } from "@workspace/api-client-react";
+import { useListCases, getListCasesQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Users } from "lucide-react";
 import { OFFICERS, officerColor } from "@/lib/officers";
 
 export function WorkloadPanel() {
-  const { data } = useListCases({ limit: 200 }, { query: { refetchInterval: 20000 } });
+  const { data } = useListCases({ limit: 200 }, { query: { queryKey: getListCasesQueryKey({ limit: 200 }), refetchInterval: 20000 } });
 
   const stats = useMemo(() => {
     const cases = data?.cases ?? [];

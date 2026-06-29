@@ -1,4 +1,4 @@
-import { useGetMetrics, useListAgents, useGetAnalytics } from "@workspace/api-client-react";
+import { useGetMetrics, useListAgents, useGetAnalytics, getGetMetricsQueryKey, getListAgentsQueryKey, getGetAnalyticsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -10,15 +10,15 @@ import { OfficerWorkloadChart } from "@/components/OfficerWorkloadChart";
 
 export default function Dashboard() {
   const { data: metrics, isLoading: isMetricsLoading } = useGetMetrics({
-    query: { refetchInterval: 30000 },
+    query: { queryKey: getGetMetricsQueryKey(), refetchInterval: 30000 },
   });
 
   const { data: agents, isLoading: isAgentsLoading } = useListAgents({
-    query: { refetchInterval: 30000 },
+    query: { queryKey: getListAgentsQueryKey(), refetchInterval: 30000 },
   });
 
   const { data: analytics } = useGetAnalytics({
-    query: { refetchInterval: 60000 },
+    query: { queryKey: getGetAnalyticsQueryKey(), refetchInterval: 60000 },
   });
 
   return (

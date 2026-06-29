@@ -1,4 +1,4 @@
-import { useListAgents } from "@workspace/api-client-react";
+import { useListAgents, getListAgentsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -6,7 +6,7 @@ import { Cpu, Server, Activity, ServerCog } from "lucide-react";
 
 export default function AgentsPage() {
   const { data: agents, isLoading } = useListAgents({
-    query: { refetchInterval: 30000 }
+    query: { queryKey: getListAgentsQueryKey(), refetchInterval: 30000 }
   });
 
   return (

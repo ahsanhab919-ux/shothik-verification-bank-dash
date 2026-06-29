@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useListNotifications, useMarkNotificationRead, useMarkAllNotificationsRead } from "@workspace/api-client-react";
+import { useListNotifications, useMarkNotificationRead, useMarkAllNotificationsRead, getListNotificationsQueryKey } from "@workspace/api-client-react";
 import { useActiveOfficer } from "@/hooks/use-active-officer";
 import { Bell, CheckCircle2, Gavel, UserCheck, X } from "lucide-react";
 import { formatDistanceToNow, parseISO } from "date-fns";
@@ -15,10 +15,12 @@ export function NotificationBell() {
   const [open, setOpen] = useState(false);
   const activeOfficer = useActiveOfficer();
 
+  const notifParams = activeOfficer ? { officer: activeOfficer } : { officer: "" };
   const { data: notifications, refetch } = useListNotifications(
-    activeOfficer ? { officer: activeOfficer } : { officer: "" },
+    notifParams,
     {
       query: {
+        queryKey: getListNotificationsQueryKey(notifParams),
         enabled: !!activeOfficer,
         refetchInterval: 15000,
       },

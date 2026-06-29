@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useListCases } from "@workspace/api-client-react";
+import { useListCases, getListCasesQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -47,7 +47,7 @@ function CustomLabel({ cx, cy, midAngle, innerRadius, outerRadius, pct }: any) {
 export function TrustDistribution() {
   const { data, isLoading } = useListCases(
     { limit: 1000 },
-    { query: { refetchInterval: 60000 } }
+    { query: { queryKey: getListCasesQueryKey({ limit: 1000 }), refetchInterval: 60000 } }
   );
 
   const { slices, total, avg } = useMemo(() => {
@@ -133,7 +133,7 @@ export function TrustDistribution() {
                       <span className="text-[10px] font-mono text-muted-foreground">{tier.range}</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-foreground">{s.count}</span>
+                      <span className="text-xs font-mono font-bold text-foreground">{s.value}</span>
                       <span className="text-[10px] font-mono text-muted-foreground w-8 text-right">{s.pct}%</span>
                     </div>
                   </div>

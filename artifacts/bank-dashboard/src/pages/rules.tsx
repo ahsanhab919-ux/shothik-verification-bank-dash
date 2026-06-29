@@ -228,7 +228,7 @@ export default function RulesPage() {
   }
 
   async function handleAutoAssign() {
-    const result = await autoAssign.mutateAsync({});
+    const result = await autoAssign.mutateAsync();
     setLastResult(result);
     queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
     toast({

@@ -119,6 +119,7 @@ export function LiveActivityLog({
       const t = setTimeout(() => setNewIds(new Set()), 6000);
       return () => clearTimeout(t);
     }
+    return undefined;
   }, [logs]);
 
   const entries: LogEntry[] = Array.isArray(logs) ? (logs as LogEntry[]) : [];

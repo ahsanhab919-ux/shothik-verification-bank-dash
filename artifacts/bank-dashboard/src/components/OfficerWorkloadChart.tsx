@@ -1,4 +1,4 @@
-import { useGetAnalytics } from "@workspace/api-client-react";
+import { useGetAnalytics, getGetAnalyticsQueryKey } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -32,7 +32,7 @@ const CustomTooltip = ({ active, payload, label }: any) => {
 
 export function OfficerWorkloadChart() {
   const { data, isLoading } = useGetAnalytics({
-    query: { refetchInterval: 60000 },
+    query: { queryKey: getGetAnalyticsQueryKey(), refetchInterval: 60000 },
   });
 
   const workload = data?.officerWorkload ?? [];
