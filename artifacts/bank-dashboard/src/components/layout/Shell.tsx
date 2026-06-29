@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, FileText, Cpu, Settings, LogOut, ShieldCheck } from "lucide-react";
+import { NotificationBell } from "@/components/NotificationBell";
 import {
   Sidebar,
   SidebarContent,
@@ -79,6 +80,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="flex h-14 items-center gap-4 border-b border-border/50 bg-card/50 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <SidebarTrigger />
           <div className="flex-1" />
+          <NotificationBell />
           <div className="text-xs text-muted-foreground font-mono">
             SYS_STATUS: OPTIMAL
           </div>

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Link, useParams } from "wouter";
 import { useGetCase } from "@workspace/api-client-react";
 import {
@@ -68,10 +68,73 @@ const STATUS_CONFIG = {
   },
 } as const;
 
+const STATUS_LABELS: Record<string, string> = {
+  approved: "🎉 Your loan application has been approved!",
+  rejected: "Your application could not be approved at this time.",
+  review: "Your application has been escalated for manual review.",
+  processing: "Verification is now in progress.",
+  pending: "Application received and queued.",
+};
+
+function StatusChangeBanner({ status, prevStatus }: { status: string; prevStatus: string | null }) {
+  const [visible, setVisible] = useState(true);
+  const changed = prevStatus !== null && prevStatus !== status;
+  if (!changed || !visible) return null;
+
+  const isGood = status === "approved";
+  const isBad = status === "rejected";
+
+  return (
+    <div
+      className={`rounded-xl border p-4 flex items-start gap-3 animate-in slide-in-from-top-2 duration-300 ${
+        isGood
+          ? "bg-emerald-50 border-emerald-200"
+          : isBad
+          ? "bg-red-50 border-red-200"
+          : "bg-blue-50 border-blue-200"
+      }`}
+    >
+      <span className="text-xl shrink-0">{isGood ? "🎉" : isBad ? "📋" : "🔄"}</span>
+      <div className="flex-1 min-w-0">
+        <p className={`font-semibold text-sm ${isGood ? "text-emerald-800" : isBad ? "text-red-800" : "text-blue-800"}`}>
+          Status Updated
+        </p>
+        <p className={`text-sm mt-0.5 ${isGood ? "text-emerald-700" : isBad ? "text-red-700" : "text-blue-700"}`}>
+          {STATUS_LABELS[status] ?? "Your application status has changed."}
+        </p>
+      </div>
+      <button
+        onClick={() => setVisible(false)}
+        className="text-muted-foreground hover:text-foreground shrink-0 mt-0.5 text-lg leading-none"
+      >
+        ×
+      </button>
+    </div>
+  );
+}
+
 function CaseResult({ id }: { id: number }) {
   const { data, isLoading, error } = useGetCase(id, {
     query: { refetchInterval: 10000 },
   });
+
+  const prevStatusRef = useRef<string | null>(null);
+  const [prevStatus, setPrevStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!data?.status) return;
+    const storageKey = `case_status_${id}`;
+    const stored = localStorage.getItem(storageKey);
+    // First load this session — use localStorage as prev
+    if (prevStatusRef.current === null) {
+      setPrevStatus(stored);
+    } else if (prevStatusRef.current !== data.status) {
+      // Status changed during polling
+      setPrevStatus(prevStatusRef.current);
+    }
+    prevStatusRef.current = data.status;
+    localStorage.setItem(storageKey, data.status);
+  }, [data?.status, id]);
 
   if (isLoading) {
     return (
@@ -96,6 +159,7 @@ function CaseResult({ id }: { id: number }) {
 
   return (
     <div className="space-y-5">
+      <StatusChangeBanner status={data.status} prevStatus={prevStatus} />
       {/* Status card */}
       <div className={`rounded-xl border p-5 ${cfg.bg} ${cfg.border}`}>
         <div className="flex items-start gap-3">
