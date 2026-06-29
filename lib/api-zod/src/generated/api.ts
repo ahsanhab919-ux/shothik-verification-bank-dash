@@ -277,6 +277,107 @@ export const ListAgentsResponse = zod.array(ListAgentsResponseItem)
 
 
 /**
+ * @summary List appeals for a case
+ */
+export const ListCaseAppealsParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const ListCaseAppealsResponseItem = zod.object({
+  "id": zod.number(),
+  "caseId": zod.number(),
+  "appealingOfficer": zod.string(),
+  "reason": zod.string(),
+  "status": zod.enum(['pending', 'upheld', 'dismissed']),
+  "reviewedBy": zod.string().nullish(),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+export const ListCaseAppealsResponse = zod.array(ListCaseAppealsResponseItem)
+
+
+/**
+ * @summary Submit an appeal on a rejected case
+ */
+export const CreateAppealParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+export const createAppealBodyReasonMin = 10;
+
+
+
+export const CreateAppealBody = zod.object({
+  "appealingOfficer": zod.string().min(1),
+  "reason": zod.string().min(createAppealBodyReasonMin)
+})
+
+export const CreateAppealResponse = zod.object({
+  "id": zod.number(),
+  "caseId": zod.number(),
+  "appealingOfficer": zod.string(),
+  "reason": zod.string(),
+  "status": zod.enum(['pending', 'upheld', 'dismissed']),
+  "reviewedBy": zod.string().nullish(),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
+ * @summary List all appeals (for audit log)
+ */
+export const ListAppealsQueryParams = zod.object({
+  "status": zod.enum(['pending', 'upheld', 'dismissed']).optional()
+})
+
+export const ListAppealsResponseItem = zod.object({
+  "id": zod.number(),
+  "caseId": zod.number(),
+  "appealingOfficer": zod.string(),
+  "reason": zod.string(),
+  "status": zod.enum(['pending', 'upheld', 'dismissed']),
+  "reviewedBy": zod.string().nullish(),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+export const ListAppealsResponse = zod.array(ListAppealsResponseItem)
+
+
+/**
+ * @summary Higher officer reviews an appeal
+ */
+export const ReviewAppealParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+
+
+export const ReviewAppealBody = zod.object({
+  "status": zod.enum(['upheld', 'dismissed']),
+  "reviewedBy": zod.string().min(1),
+  "reviewNote": zod.string().optional()
+})
+
+export const ReviewAppealResponse = zod.object({
+  "id": zod.number(),
+  "caseId": zod.number(),
+  "appealingOfficer": zod.string(),
+  "reason": zod.string(),
+  "status": zod.enum(['pending', 'upheld', 'dismissed']),
+  "reviewedBy": zod.string().nullish(),
+  "reviewNote": zod.string().nullish(),
+  "createdAt": zod.string(),
+  "updatedAt": zod.string()
+})
+
+
+/**
  * @summary List all assignment rules ordered by priority
  */
 export const ListAssignmentRulesResponseItem = zod.object({

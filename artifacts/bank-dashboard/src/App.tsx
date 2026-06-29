@@ -11,6 +11,7 @@ import CaseDetail from "@/pages/case-detail";
 import AgentsPage from "@/pages/agents";
 import MyQueuePage from "@/pages/my-queue";
 import RulesPage from "@/pages/rules";
+import AppealsPage from "@/pages/appeals";
 
 const queryClient = new QueryClient();
 
@@ -24,6 +25,7 @@ function Router() {
         <Route path="/agents" component={AgentsPage} />
         <Route path="/my-queue" component={MyQueuePage} />
         <Route path="/rules" component={RulesPage} />
+        <Route path="/appeals" component={AppealsPage} />
         <Route component={NotFound} />
       </Switch>
     </Shell>

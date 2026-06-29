@@ -234,6 +234,103 @@ paths:
                 items:
                   $ref: "#/components/schemas/Agent"
 
+  # ── Appeals ────────────────────────────────────────────────────────────────
+  /cases/{id}/appeals:
+    get:
+      operationId: listCaseAppeals
+      tags: [cases]
+      summary: List appeals for a case
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Appeals list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appeal"
+    post:
+      operationId: createAppeal
+      tags: [cases]
+      summary: Submit an appeal on a rejected case
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppealInput"
+      responses:
+        "201":
+          description: Appeal created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+        "400":
+          description: Bad request
+        "404":
+          description: Case not found
+
+  /appeals:
+    get:
+      operationId: listAppeals
+      tags: [cases]
+      summary: List all appeals (for audit log)
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, upheld, dismissed]
+      responses:
+        "200":
+          description: Appeals list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Appeal"
+
+  /appeals/{id}/review:
+    patch:
+      operationId: reviewAppeal
+      tags: [cases]
+      summary: Higher officer reviews an appeal
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppealReview"
+      responses:
+        "200":
+          description: Appeal reviewed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appeal"
+        "404":
+          description: Not found
+
   # ── Assignment Rules ───────────────────────────────────────────────────────
   /assignment-rules:
     get:
@@ -594,6 +691,55 @@ components:
           enum: [idle, active, working, consensus, failed]
         currentCaseId:
           type: ["integer", "null"]
+
+    # ── Appeal ────────────────────────────────────────────────────────────────
+    Appeal:
+      type: object
+      required: [id, caseId, appealingOfficer, reason, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        caseId:
+          type: integer
+        appealingOfficer:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, upheld, dismissed]
+        reviewedBy:
+          type: ["string", "null"]
+        reviewNote:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    AppealInput:
+      type: object
+      required: [appealingOfficer, reason]
+      properties:
+        appealingOfficer:
+          type: string
+          minLength: 1
+        reason:
+          type: string
+          minLength: 10
+
+    AppealReview:
+      type: object
+      required: [status, reviewedBy]
+      properties:
+        status:
+          type: string
+          enum: [upheld, dismissed]
+        reviewedBy:
+          type: string
+          minLength: 1
+        reviewNote:
+          type: string
 
     # ── Assignment Rules ──────────────────────────────────────────────────────
     AssignmentRule:

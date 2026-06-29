@@ -1,0 +1,96 @@
+import { Router, type IRouter } from "express";
+import { eq, desc } from "drizzle-orm";
+import { db, casesTable, appealsTable } from "@workspace/db";
+
+const router: IRouter = Router();
+
+function serializeAppeal(row: typeof appealsTable.$inferSelect) {
+  return {
+    id: row.id,
+    caseId: row.caseId,
+    appealingOfficer: row.appealingOfficer,
+    reason: row.reason,
+    status: row.status,
+    reviewedBy: row.reviewedBy ?? null,
+    reviewNote: row.reviewNote ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+router.get("/cases/:id/appeals", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid case id" }); return; }
+
+  const rows = await db
+    .select()
+    .from(appealsTable)
+    .where(eq(appealsTable.caseId, id))
+    .orderBy(desc(appealsTable.createdAt));
+
+  res.json(rows.map(serializeAppeal));
+});
+
+router.post("/cases/:id/appeals", async (req, res): Promise<void> => {
+  const caseId = parseInt(req.params.id, 10);
+  if (isNaN(caseId)) { res.status(400).json({ error: "Invalid case id" }); return; }
+
+  const body = req.body as Record<string, unknown>;
+  const appealingOfficer = typeof body.appealingOfficer === "string" ? body.appealingOfficer.trim() : "";
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+
+  if (!appealingOfficer) { res.status(400).json({ error: "appealingOfficer is required" }); return; }
+  if (reason.length < 10) { res.status(400).json({ error: "reason must be at least 10 characters" }); return; }
+
+  const [caseRow] = await db.select().from(casesTable).where(eq(casesTable.id, caseId));
+  if (!caseRow) { res.status(404).json({ error: "Case not found" }); return; }
+  if (caseRow.status !== "rejected") { res.status(400).json({ error: "Appeals can only be submitted for rejected cases" }); return; }
+
+  const [row] = await db
+    .insert(appealsTable)
+    .values({ caseId, appealingOfficer, reason, status: "pending" })
+    .returning();
+
+  req.log.info({ caseId, appealId: row.id }, "Appeal submitted");
+  res.status(201).json(serializeAppeal(row));
+});
+
+router.get("/appeals", async (req, res): Promise<void> => {
+  const status = req.query.status as string | undefined;
+
+  let query = db.select().from(appealsTable).orderBy(desc(appealsTable.createdAt));
+  if (status && ["pending", "upheld", "dismissed"].includes(status)) {
+    query = db.select().from(appealsTable).where(eq(appealsTable.status, status)).orderBy(desc(appealsTable.createdAt));
+  }
+
+  const rows = await query;
+  res.json(rows.map(serializeAppeal));
+});
+
+router.patch("/appeals/:id/review", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid appeal id" }); return; }
+
+  const body = req.body as Record<string, unknown>;
+  const status = body.status as string;
+  const reviewedBy = typeof body.reviewedBy === "string" ? body.reviewedBy.trim() : "";
+  const reviewNote = typeof body.reviewNote === "string" ? body.reviewNote.trim() : null;
+
+  if (!["upheld", "dismissed"].includes(status)) {
+    res.status(400).json({ error: "status must be upheld or dismissed" }); return;
+  }
+  if (!reviewedBy) { res.status(400).json({ error: "reviewedBy is required" }); return; }
+
+  const [row] = await db
+    .update(appealsTable)
+    .set({ status, reviewedBy, reviewNote: reviewNote || null })
+    .where(eq(appealsTable.id, id))
+    .returning();
+
+  if (!row) { res.status(404).json({ error: "Appeal not found" }); return; }
+
+  req.log.info({ appealId: id, status, reviewedBy }, "Appeal reviewed");
+  res.json(serializeAppeal(row));
+});
+
+export default router;

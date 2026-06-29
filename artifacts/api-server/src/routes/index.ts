@@ -6,11 +6,13 @@ import metricsRouter from "./metrics";
 import agentsRouter from "./agents";
 import logsRouter from "./logs";
 import assignmentRulesRouter from "./assignmentRules";
+import appealsRouter from "./appeals";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(assignmentRulesRouter);
+router.use(appealsRouter);
 router.use(casesRouter);
 router.use(sessionsRouter);
 router.use(metricsRouter);

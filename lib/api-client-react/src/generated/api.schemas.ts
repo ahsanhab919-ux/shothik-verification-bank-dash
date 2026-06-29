@@ -173,6 +173,51 @@ export interface Agent {
   currentCaseId?: number | null;
 }
 
+export type AppealStatus = typeof AppealStatus[keyof typeof AppealStatus];
+
+
+export const AppealStatus = {
+  pending: 'pending',
+  upheld: 'upheld',
+  dismissed: 'dismissed',
+} as const;
+
+export interface Appeal {
+  id: number;
+  caseId: number;
+  appealingOfficer: string;
+  reason: string;
+  status: AppealStatus;
+  /** @nullable */
+  reviewedBy?: string | null;
+  /** @nullable */
+  reviewNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppealInput {
+  /** @minLength 1 */
+  appealingOfficer: string;
+  /** @minLength 10 */
+  reason: string;
+}
+
+export type AppealReviewStatus = typeof AppealReviewStatus[keyof typeof AppealReviewStatus];
+
+
+export const AppealReviewStatus = {
+  upheld: 'upheld',
+  dismissed: 'dismissed',
+} as const;
+
+export interface AppealReview {
+  status: AppealReviewStatus;
+  /** @minLength 1 */
+  reviewedBy: string;
+  reviewNote?: string;
+}
+
 export type AssignmentRuleConditionType = typeof AssignmentRuleConditionType[keyof typeof AssignmentRuleConditionType];
 
 
@@ -313,6 +358,19 @@ export const ListCasesStatus = {
   approved: 'approved',
   rejected: 'rejected',
   review: 'review',
+} as const;
+
+export type ListAppealsParams = {
+status?: ListAppealsStatus;
+};
+
+export type ListAppealsStatus = typeof ListAppealsStatus[keyof typeof ListAppealsStatus];
+
+
+export const ListAppealsStatus = {
+  pending: 'pending',
+  upheld: 'upheld',
+  dismissed: 'dismissed',
 } as const;
 
 export type ListLogsParams = {

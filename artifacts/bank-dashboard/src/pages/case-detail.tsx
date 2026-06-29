@@ -12,6 +12,7 @@ import { ArrowLeft, CheckCircle2, XCircle, AlertTriangle, ShieldCheck, MapPin, C
 import { Link } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { AssignOfficerSelect } from "@/components/AssignOfficerSelect";
+import { AppealPanel } from "@/components/AppealPanel";
 
 export default function CaseDetail() {
   const params = useParams();
@@ -267,6 +268,10 @@ export default function CaseDetail() {
               </div>
             </CardContent>
           </Card>
+
+          {caseData.status === "rejected" && caseData.assignedOfficer && (
+            <AppealPanel caseId={caseData.id} assignedOfficer={caseData.assignedOfficer} />
+          )}
 
           <LiveActivityLog
             caseId={id}

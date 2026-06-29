@@ -21,6 +21,9 @@ import type {
 
 import type {
   Agent,
+  Appeal,
+  AppealInput,
+  AppealReview,
   AssignmentRule,
   AssignmentRuleInput,
   AssignmentRuleUpdate,
@@ -30,6 +33,7 @@ import type {
   CaseListResponse,
   CaseUpdate,
   HealthStatus,
+  ListAppealsParams,
   ListCasesParams,
   ListLogsParams,
   LogEntry,
@@ -817,6 +821,309 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
 
 
 
+
+export const getListCaseAppealsUrl = (id: number,) => {
+
+
+
+
+  return `/api/cases/${id}/appeals`
+}
+
+/**
+ * @summary List appeals for a case
+ */
+export const listCaseAppeals = async (id: number, options?: RequestInit): Promise<Appeal[]> => {
+
+  return customFetch<Appeal[]>(getListCaseAppealsUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListCaseAppealsQueryKey = (id: number,) => {
+    return [
+    `/api/cases/${id}/appeals`
+    ] as const;
+    }
+
+
+export const getListCaseAppealsQueryOptions = <TData = Awaited<ReturnType<typeof listCaseAppeals>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCaseAppeals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListCaseAppealsQueryKey(id);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listCaseAppeals>>> = ({ signal }) => listCaseAppeals(id, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listCaseAppeals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListCaseAppealsQueryResult = NonNullable<Awaited<ReturnType<typeof listCaseAppeals>>>
+export type ListCaseAppealsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List appeals for a case
+ */
+
+export function useListCaseAppeals<TData = Awaited<ReturnType<typeof listCaseAppeals>>, TError = ErrorType<unknown>>(
+ id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listCaseAppeals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListCaseAppealsQueryOptions(id,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAppealUrl = (id: number,) => {
+
+
+
+
+  return `/api/cases/${id}/appeals`
+}
+
+/**
+ * @summary Submit an appeal on a rejected case
+ */
+export const createAppeal = async (id: number,
+    appealInput: AppealInput, options?: RequestInit): Promise<Appeal> => {
+
+  return customFetch<Appeal>(getCreateAppealUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(appealInput)
+  }
+);}
+
+
+
+
+export const getCreateAppealMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAppeal>>, TError,{id: number;data: BodyType<AppealInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAppeal>>, TError,{id: number;data: BodyType<AppealInput>}, TContext> => {
+
+const mutationKey = ['createAppeal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAppeal>>, {id: number;data: BodyType<AppealInput>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  createAppeal(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAppealMutationResult = NonNullable<Awaited<ReturnType<typeof createAppeal>>>
+    export type CreateAppealMutationBody = BodyType<AppealInput>
+    export type CreateAppealMutationError = ErrorType<void>
+
+    /**
+ * @summary Submit an appeal on a rejected case
+ */
+export const useCreateAppeal = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAppeal>>, TError,{id: number;data: BodyType<AppealInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAppeal>>,
+        TError,
+        {id: number;data: BodyType<AppealInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAppealMutationOptions(options));
+    }
+
+export const getListAppealsUrl = (params?: ListAppealsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/appeals?${stringifiedParams}` : `/api/appeals`
+}
+
+/**
+ * @summary List all appeals (for audit log)
+ */
+export const listAppeals = async (params?: ListAppealsParams, options?: RequestInit): Promise<Appeal[]> => {
+
+  return customFetch<Appeal[]>(getListAppealsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAppealsQueryKey = (params?: ListAppealsParams,) => {
+    return [
+    `/api/appeals`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAppealsQueryOptions = <TData = Awaited<ReturnType<typeof listAppeals>>, TError = ErrorType<unknown>>(params?: ListAppealsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAppeals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAppealsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAppeals>>> = ({ signal }) => listAppeals(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAppeals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAppealsQueryResult = NonNullable<Awaited<ReturnType<typeof listAppeals>>>
+export type ListAppealsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List all appeals (for audit log)
+ */
+
+export function useListAppeals<TData = Awaited<ReturnType<typeof listAppeals>>, TError = ErrorType<unknown>>(
+ params?: ListAppealsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAppeals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAppealsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getReviewAppealUrl = (id: number,) => {
+
+
+
+
+  return `/api/appeals/${id}/review`
+}
+
+/**
+ * @summary Higher officer reviews an appeal
+ */
+export const reviewAppeal = async (id: number,
+    appealReview: AppealReview, options?: RequestInit): Promise<Appeal> => {
+
+  return customFetch<Appeal>(getReviewAppealUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(appealReview)
+  }
+);}
+
+
+
+
+export const getReviewAppealMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAppeal>>, TError,{id: number;data: BodyType<AppealReview>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof reviewAppeal>>, TError,{id: number;data: BodyType<AppealReview>}, TContext> => {
+
+const mutationKey = ['reviewAppeal'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof reviewAppeal>>, {id: number;data: BodyType<AppealReview>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  reviewAppeal(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ReviewAppealMutationResult = NonNullable<Awaited<ReturnType<typeof reviewAppeal>>>
+    export type ReviewAppealMutationBody = BodyType<AppealReview>
+    export type ReviewAppealMutationError = ErrorType<void>
+
+    /**
+ * @summary Higher officer reviews an appeal
+ */
+export const useReviewAppeal = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof reviewAppeal>>, TError,{id: number;data: BodyType<AppealReview>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof reviewAppeal>>,
+        TError,
+        {id: number;data: BodyType<AppealReview>},
+        TContext
+      > => {
+      return useMutation(getReviewAppealMutationOptions(options));
+    }
 
 export const getListAssignmentRulesUrl = () => {
 
