@@ -277,6 +277,107 @@ export const ListAgentsResponse = zod.array(ListAgentsResponseItem)
 
 
 /**
+ * @summary List all assignment rules ordered by priority
+ */
+export const ListAssignmentRulesResponseItem = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "conditionType": zod.enum(['loan_amount_gte', 'loan_amount_lte', 'risk_tier', 'round_robin', 'catch_all']),
+  "conditionValue": zod.string().nullish(),
+  "targetOfficer": zod.string().nullish(),
+  "priority": zod.number(),
+  "enabled": zod.boolean(),
+  "createdAt": zod.string()
+})
+export const ListAssignmentRulesResponse = zod.array(ListAssignmentRulesResponseItem)
+
+
+/**
+ * @summary Create a new assignment rule
+ */
+
+export const createAssignmentRuleBodyPriorityMin = 0;
+
+
+
+export const CreateAssignmentRuleBody = zod.object({
+  "name": zod.string().min(1),
+  "conditionType": zod.enum(['loan_amount_gte', 'loan_amount_lte', 'risk_tier', 'round_robin', 'catch_all']),
+  "conditionValue": zod.string().nullish(),
+  "targetOfficer": zod.string().nullish(),
+  "priority": zod.number().min(createAssignmentRuleBodyPriorityMin).optional(),
+  "enabled": zod.boolean().optional()
+})
+
+export const CreateAssignmentRuleResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "conditionType": zod.enum(['loan_amount_gte', 'loan_amount_lte', 'risk_tier', 'round_robin', 'catch_all']),
+  "conditionValue": zod.string().nullish(),
+  "targetOfficer": zod.string().nullish(),
+  "priority": zod.number(),
+  "enabled": zod.boolean(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Update a rule
+ */
+export const UpdateAssignmentRuleParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const updateAssignmentRuleBodyPriorityMin = 0;
+
+
+
+export const UpdateAssignmentRuleBody = zod.object({
+  "name": zod.string().optional(),
+  "conditionType": zod.enum(['loan_amount_gte', 'loan_amount_lte', 'risk_tier', 'round_robin', 'catch_all']).optional(),
+  "conditionValue": zod.string().nullish(),
+  "targetOfficer": zod.string().nullish(),
+  "priority": zod.number().min(updateAssignmentRuleBodyPriorityMin).optional(),
+  "enabled": zod.boolean().optional()
+})
+
+export const UpdateAssignmentRuleResponse = zod.object({
+  "id": zod.number(),
+  "name": zod.string(),
+  "conditionType": zod.enum(['loan_amount_gte', 'loan_amount_lte', 'risk_tier', 'round_robin', 'catch_all']),
+  "conditionValue": zod.string().nullish(),
+  "targetOfficer": zod.string().nullish(),
+  "priority": zod.number(),
+  "enabled": zod.boolean(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete a rule
+ */
+export const DeleteAssignmentRuleParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteAssignmentRuleResponse = zod.void()
+
+
+/**
+ * @summary Run the assignment rules engine against all unassigned cases
+ */
+export const RunAutoAssignResponse = zod.object({
+  "assigned": zod.number(),
+  "skipped": zod.number(),
+  "assignments": zod.array(zod.object({
+  "caseId": zod.number(),
+  "officer": zod.string(),
+  "ruleName": zod.string()
+}))
+})
+
+
+/**
  * @summary Get recent agent activity logs
  */
 export const listLogsQueryLimitDefault = 50;

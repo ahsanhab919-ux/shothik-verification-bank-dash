@@ -20,6 +20,8 @@ tags:
     description: AI agent swarm status
   - name: logs
     description: Agent activity logs
+  - name: assignment-rules
+    description: Officer assignment rules engine
 
 paths:
   /healthz:
@@ -231,6 +233,94 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Agent"
+
+  # ── Assignment Rules ───────────────────────────────────────────────────────
+  /assignment-rules:
+    get:
+      operationId: listAssignmentRules
+      tags: [assignment-rules]
+      summary: List all assignment rules ordered by priority
+      responses:
+        "200":
+          description: Rules list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AssignmentRule"
+    post:
+      operationId: createAssignmentRule
+      tags: [assignment-rules]
+      summary: Create a new assignment rule
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentRuleInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentRule"
+
+  /assignment-rules/{id}:
+    patch:
+      operationId: updateAssignmentRule
+      tags: [assignment-rules]
+      summary: Update a rule
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignmentRuleUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssignmentRule"
+        "404":
+          description: Not found
+    delete:
+      operationId: deleteAssignmentRule
+      tags: [assignment-rules]
+      summary: Delete a rule
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+        "404":
+          description: Not found
+
+  /cases/auto-assign:
+    post:
+      operationId: runAutoAssign
+      tags: [assignment-rules]
+      summary: Run the assignment rules engine against all unassigned cases
+      responses:
+        "200":
+          description: Auto-assign result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AutoAssignResult"
 
   # ── Logs ───────────────────────────────────────────────────────────────────
   /logs:
@@ -504,6 +594,88 @@ components:
           enum: [idle, active, working, consensus, failed]
         currentCaseId:
           type: ["integer", "null"]
+
+    # ── Assignment Rules ──────────────────────────────────────────────────────
+    AssignmentRule:
+      type: object
+      required: [id, name, conditionType, priority, enabled, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        conditionType:
+          type: string
+          enum: [loan_amount_gte, loan_amount_lte, risk_tier, round_robin, catch_all]
+        conditionValue:
+          type: ["string", "null"]
+        targetOfficer:
+          type: ["string", "null"]
+        priority:
+          type: integer
+        enabled:
+          type: boolean
+        createdAt:
+          type: string
+
+    AssignmentRuleInput:
+      type: object
+      required: [name, conditionType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        conditionType:
+          type: string
+          enum: [loan_amount_gte, loan_amount_lte, risk_tier, round_robin, catch_all]
+        conditionValue:
+          type: ["string", "null"]
+        targetOfficer:
+          type: ["string", "null"]
+        priority:
+          type: integer
+          minimum: 0
+        enabled:
+          type: boolean
+
+    AssignmentRuleUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        conditionType:
+          type: string
+          enum: [loan_amount_gte, loan_amount_lte, risk_tier, round_robin, catch_all]
+        conditionValue:
+          type: ["string", "null"]
+        targetOfficer:
+          type: ["string", "null"]
+        priority:
+          type: integer
+          minimum: 0
+        enabled:
+          type: boolean
+
+    AutoAssignResult:
+      type: object
+      required: [assigned, skipped, assignments]
+      properties:
+        assigned:
+          type: integer
+        skipped:
+          type: integer
+        assignments:
+          type: array
+          items:
+            type: object
+            required: [caseId, officer, ruleName]
+            properties:
+              caseId:
+                type: integer
+              officer:
+                type: string
+              ruleName:
+                type: string
 
     # ── Log ───────────────────────────────────────────────────────────────────
     LogEntry:

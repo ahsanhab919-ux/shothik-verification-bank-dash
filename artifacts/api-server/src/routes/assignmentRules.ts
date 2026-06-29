@@ -1,0 +1,283 @@
+import { Router, type IRouter } from "express";
+import { eq, asc, isNull } from "drizzle-orm";
+import { db, casesTable, assignmentRulesTable } from "@workspace/db";
+import { OFFICERS } from "../lib/officers";
+
+const router: IRouter = Router();
+
+const RISK_TIER_RANGES: Record<string, { min: number; max: number }> = {
+  critical: { min: 0, max: 29 },
+  high: { min: 30, max: 59 },
+  medium: { min: 60, max: 79 },
+  low: { min: 80, max: 100 },
+};
+
+const VALID_CONDITION_TYPES = [
+  "loan_amount_gte",
+  "loan_amount_lte",
+  "risk_tier",
+  "round_robin",
+  "catch_all",
+] as const;
+
+type ConditionType = typeof VALID_CONDITION_TYPES[number];
+
+function validateRuleInput(body: unknown): { data: {
+  name: string;
+  conditionType: ConditionType;
+  conditionValue?: string | null;
+  targetOfficer?: string | null;
+  priority?: number;
+  enabled?: boolean;
+} } | { error: string } {
+  if (typeof body !== "object" || body === null) return { error: "Body must be an object" };
+  const b = body as Record<string, unknown>;
+  if (typeof b.name !== "string" || b.name.trim() === "") return { error: "name is required" };
+  if (!VALID_CONDITION_TYPES.includes(b.conditionType as ConditionType)) {
+    return { error: `conditionType must be one of: ${VALID_CONDITION_TYPES.join(", ")}` };
+  }
+  if (b.priority != null && (typeof b.priority !== "number" || b.priority < 0)) {
+    return { error: "priority must be a non-negative number" };
+  }
+  return {
+    data: {
+      name: b.name.trim(),
+      conditionType: b.conditionType as ConditionType,
+      conditionValue: typeof b.conditionValue === "string" ? b.conditionValue : null,
+      targetOfficer: typeof b.targetOfficer === "string" ? b.targetOfficer : null,
+      priority: typeof b.priority === "number" ? Math.floor(b.priority) : undefined,
+      enabled: typeof b.enabled === "boolean" ? b.enabled : undefined,
+    },
+  };
+}
+
+function validateRuleUpdate(body: unknown): { data: Partial<{
+  name: string;
+  conditionType: ConditionType;
+  conditionValue: string | null;
+  targetOfficer: string | null;
+  priority: number;
+  enabled: boolean;
+}> } | { error: string } {
+  if (typeof body !== "object" || body === null) return { error: "Body must be an object" };
+  const b = body as Record<string, unknown>;
+  const data: ReturnType<typeof validateRuleUpdate> extends { data: infer D } ? D : never = {};
+  if ("name" in b) {
+    if (typeof b.name !== "string" || b.name.trim() === "") return { error: "name must be a non-empty string" };
+    data.name = b.name.trim();
+  }
+  if ("conditionType" in b) {
+    if (!VALID_CONDITION_TYPES.includes(b.conditionType as ConditionType)) return { error: "invalid conditionType" };
+    data.conditionType = b.conditionType as ConditionType;
+  }
+  if ("conditionValue" in b) data.conditionValue = typeof b.conditionValue === "string" ? b.conditionValue : null;
+  if ("targetOfficer" in b) data.targetOfficer = typeof b.targetOfficer === "string" ? b.targetOfficer : null;
+  if ("priority" in b) {
+    if (typeof b.priority !== "number" || b.priority < 0) return { error: "priority must be a non-negative number" };
+    data.priority = Math.floor(b.priority);
+  }
+  if ("enabled" in b) {
+    if (typeof b.enabled !== "boolean") return { error: "enabled must be a boolean" };
+    data.enabled = b.enabled;
+  }
+  return { data };
+}
+
+function serializeRule(row: typeof assignmentRulesTable.$inferSelect) {
+  return {
+    id: row.id,
+    name: row.name,
+    conditionType: row.conditionType,
+    conditionValue: row.conditionValue ?? null,
+    targetOfficer: row.targetOfficer ?? null,
+    priority: row.priority,
+    enabled: row.enabled,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+router.get("/assignment-rules", async (_req, res): Promise<void> => {
+  const rules = await db
+    .select()
+    .from(assignmentRulesTable)
+    .orderBy(asc(assignmentRulesTable.priority), asc(assignmentRulesTable.id));
+  res.json(rules.map(serializeRule));
+});
+
+router.post("/assignment-rules", async (req, res): Promise<void> => {
+  const result = validateRuleInput(req.body);
+  if ("error" in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+
+  const [row] = await db
+    .insert(assignmentRulesTable)
+    .values({
+      name: result.data.name,
+      conditionType: result.data.conditionType,
+      conditionValue: result.data.conditionValue ?? null,
+      targetOfficer: result.data.targetOfficer ?? null,
+      priority: result.data.priority ?? 0,
+      enabled: result.data.enabled ?? true,
+    })
+    .returning();
+
+  res.status(201).json(serializeRule(row));
+});
+
+router.patch("/assignment-rules/:id", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+
+  const result = validateRuleUpdate(req.body);
+  if ("error" in result) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+
+  const updates: Record<string, unknown> = { ...result.data };
+
+  if (Object.keys(updates).length === 0) {
+    res.status(400).json({ error: "No fields to update" });
+    return;
+  }
+
+  const [row] = await db
+    .update(assignmentRulesTable)
+    .set(updates)
+    .where(eq(assignmentRulesTable.id, id))
+    .returning();
+
+  if (!row) {
+    res.status(404).json({ error: "Rule not found" });
+    return;
+  }
+
+  res.json(serializeRule(row));
+});
+
+router.delete("/assignment-rules/:id", async (req, res): Promise<void> => {
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+
+  const [row] = await db
+    .delete(assignmentRulesTable)
+    .where(eq(assignmentRulesTable.id, id))
+    .returning();
+
+  if (!row) {
+    res.status(404).json({ error: "Rule not found" });
+    return;
+  }
+
+  res.status(204).end();
+});
+
+export async function runAutoAssign(log?: { info: (obj: object, msg: string) => void }): Promise<{
+  assigned: number;
+  skipped: number;
+  assignments: { caseId: number; officer: string; ruleName: string }[];
+}> {
+  const [unassignedCases, rules] = await Promise.all([
+    db
+      .select()
+      .from(casesTable)
+      .where(isNull(casesTable.assignedOfficer))
+      .orderBy(asc(casesTable.id)),
+    db
+      .select()
+      .from(assignmentRulesTable)
+      .where(eq(assignmentRulesTable.enabled, true))
+      .orderBy(asc(assignmentRulesTable.priority), asc(assignmentRulesTable.id)),
+  ]);
+
+  if (unassignedCases.length === 0 || rules.length === 0) {
+    return { assigned: 0, skipped: unassignedCases.length, assignments: [] };
+  }
+
+  const officerNames = OFFICERS.map((o) => o.name);
+  let roundRobinIndex = 0;
+
+  const assignments: { caseId: number; officer: string; ruleName: string }[] = [];
+
+  for (const c of unassignedCases) {
+    let matched = false;
+
+    for (const rule of rules) {
+      let matches = false;
+
+      if (rule.conditionType === "catch_all") {
+        matches = true;
+      } else if (rule.conditionType === "round_robin") {
+        matches = true;
+      } else if (rule.conditionType === "loan_amount_gte" && rule.conditionValue) {
+        matches = c.loanAmount >= parseInt(rule.conditionValue, 10);
+      } else if (rule.conditionType === "loan_amount_lte" && rule.conditionValue) {
+        matches = c.loanAmount <= parseInt(rule.conditionValue, 10);
+      } else if (rule.conditionType === "risk_tier" && rule.conditionValue) {
+        const range = RISK_TIER_RANGES[rule.conditionValue];
+        if (range) {
+          matches = c.trustScore >= range.min && c.trustScore <= range.max;
+        }
+      }
+
+      if (matches) {
+        let officer: string;
+
+        if (rule.conditionType === "round_robin") {
+          officer = officerNames[roundRobinIndex % officerNames.length];
+          roundRobinIndex++;
+        } else if (rule.targetOfficer) {
+          officer = rule.targetOfficer;
+        } else {
+          continue;
+        }
+
+        assignments.push({ caseId: c.id, officer, ruleName: rule.name });
+        matched = true;
+        break;
+      }
+    }
+
+    if (!matched) {
+    }
+  }
+
+  if (assignments.length > 0) {
+    await Promise.all(
+      assignments.map(({ caseId, officer }) =>
+        db
+          .update(casesTable)
+          .set({ assignedOfficer: officer })
+          .where(eq(casesTable.id, caseId))
+      )
+    );
+  }
+
+  const result = {
+    assigned: assignments.length,
+    skipped: unassignedCases.length - assignments.length,
+    assignments,
+  };
+
+  log?.info(
+    { assigned: result.assigned, skipped: result.skipped },
+    "Auto-assign run complete"
+  );
+
+  return result;
+}
+
+router.post("/cases/auto-assign", async (req, res): Promise<void> => {
+  const result = await runAutoAssign(req.log);
+  res.json(result);
+});
+
+export default router;

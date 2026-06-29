@@ -173,6 +173,89 @@ export interface Agent {
   currentCaseId?: number | null;
 }
 
+export type AssignmentRuleConditionType = typeof AssignmentRuleConditionType[keyof typeof AssignmentRuleConditionType];
+
+
+export const AssignmentRuleConditionType = {
+  loan_amount_gte: 'loan_amount_gte',
+  loan_amount_lte: 'loan_amount_lte',
+  risk_tier: 'risk_tier',
+  round_robin: 'round_robin',
+  catch_all: 'catch_all',
+} as const;
+
+export interface AssignmentRule {
+  id: number;
+  name: string;
+  conditionType: AssignmentRuleConditionType;
+  /** @nullable */
+  conditionValue?: string | null;
+  /** @nullable */
+  targetOfficer?: string | null;
+  priority: number;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export type AssignmentRuleInputConditionType = typeof AssignmentRuleInputConditionType[keyof typeof AssignmentRuleInputConditionType];
+
+
+export const AssignmentRuleInputConditionType = {
+  loan_amount_gte: 'loan_amount_gte',
+  loan_amount_lte: 'loan_amount_lte',
+  risk_tier: 'risk_tier',
+  round_robin: 'round_robin',
+  catch_all: 'catch_all',
+} as const;
+
+export interface AssignmentRuleInput {
+  /** @minLength 1 */
+  name: string;
+  conditionType: AssignmentRuleInputConditionType;
+  /** @nullable */
+  conditionValue?: string | null;
+  /** @nullable */
+  targetOfficer?: string | null;
+  /** @minimum 0 */
+  priority?: number;
+  enabled?: boolean;
+}
+
+export type AssignmentRuleUpdateConditionType = typeof AssignmentRuleUpdateConditionType[keyof typeof AssignmentRuleUpdateConditionType];
+
+
+export const AssignmentRuleUpdateConditionType = {
+  loan_amount_gte: 'loan_amount_gte',
+  loan_amount_lte: 'loan_amount_lte',
+  risk_tier: 'risk_tier',
+  round_robin: 'round_robin',
+  catch_all: 'catch_all',
+} as const;
+
+export interface AssignmentRuleUpdate {
+  name?: string;
+  conditionType?: AssignmentRuleUpdateConditionType;
+  /** @nullable */
+  conditionValue?: string | null;
+  /** @nullable */
+  targetOfficer?: string | null;
+  /** @minimum 0 */
+  priority?: number;
+  enabled?: boolean;
+}
+
+export type AutoAssignResultAssignmentsItem = {
+  caseId: number;
+  officer: string;
+  ruleName: string;
+};
+
+export interface AutoAssignResult {
+  assigned: number;
+  skipped: number;
+  assignments: AutoAssignResultAssignmentsItem[];
+}
+
 export type LogEntryLevel = typeof LogEntryLevel[keyof typeof LogEntryLevel];
 
 

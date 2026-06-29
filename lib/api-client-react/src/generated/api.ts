@@ -21,6 +21,10 @@ import type {
 
 import type {
   Agent,
+  AssignmentRule,
+  AssignmentRuleInput,
+  AssignmentRuleUpdate,
+  AutoAssignResult,
   Case,
   CaseInput,
   CaseListResponse,
@@ -813,6 +817,364 @@ export function useListAgents<TData = Awaited<ReturnType<typeof listAgents>>, TE
 
 
 
+
+export const getListAssignmentRulesUrl = () => {
+
+
+
+
+  return `/api/assignment-rules`
+}
+
+/**
+ * @summary List all assignment rules ordered by priority
+ */
+export const listAssignmentRules = async ( options?: RequestInit): Promise<AssignmentRule[]> => {
+
+  return customFetch<AssignmentRule[]>(getListAssignmentRulesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAssignmentRulesQueryKey = () => {
+    return [
+    `/api/assignment-rules`
+    ] as const;
+    }
+
+
+export const getListAssignmentRulesQueryOptions = <TData = Awaited<ReturnType<typeof listAssignmentRules>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAssignmentRules>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAssignmentRulesQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAssignmentRules>>> = ({ signal }) => listAssignmentRules({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAssignmentRules>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAssignmentRulesQueryResult = NonNullable<Awaited<ReturnType<typeof listAssignmentRules>>>
+export type ListAssignmentRulesQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List all assignment rules ordered by priority
+ */
+
+export function useListAssignmentRules<TData = Awaited<ReturnType<typeof listAssignmentRules>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAssignmentRules>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAssignmentRulesQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateAssignmentRuleUrl = () => {
+
+
+
+
+  return `/api/assignment-rules`
+}
+
+/**
+ * @summary Create a new assignment rule
+ */
+export const createAssignmentRule = async (assignmentRuleInput: AssignmentRuleInput, options?: RequestInit): Promise<AssignmentRule> => {
+
+  return customFetch<AssignmentRule>(getCreateAssignmentRuleUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(assignmentRuleInput)
+  }
+);}
+
+
+
+
+export const getCreateAssignmentRuleMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAssignmentRule>>, TError,{data: BodyType<AssignmentRuleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createAssignmentRule>>, TError,{data: BodyType<AssignmentRuleInput>}, TContext> => {
+
+const mutationKey = ['createAssignmentRule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createAssignmentRule>>, {data: BodyType<AssignmentRuleInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createAssignmentRule(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateAssignmentRuleMutationResult = NonNullable<Awaited<ReturnType<typeof createAssignmentRule>>>
+    export type CreateAssignmentRuleMutationBody = BodyType<AssignmentRuleInput>
+    export type CreateAssignmentRuleMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Create a new assignment rule
+ */
+export const useCreateAssignmentRule = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createAssignmentRule>>, TError,{data: BodyType<AssignmentRuleInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createAssignmentRule>>,
+        TError,
+        {data: BodyType<AssignmentRuleInput>},
+        TContext
+      > => {
+      return useMutation(getCreateAssignmentRuleMutationOptions(options));
+    }
+
+export const getUpdateAssignmentRuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/assignment-rules/${id}`
+}
+
+/**
+ * @summary Update a rule
+ */
+export const updateAssignmentRule = async (id: number,
+    assignmentRuleUpdate: AssignmentRuleUpdate, options?: RequestInit): Promise<AssignmentRule> => {
+
+  return customFetch<AssignmentRule>(getUpdateAssignmentRuleUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(assignmentRuleUpdate)
+  }
+);}
+
+
+
+
+export const getUpdateAssignmentRuleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssignmentRule>>, TError,{id: number;data: BodyType<AssignmentRuleUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssignmentRule>>, TError,{id: number;data: BodyType<AssignmentRuleUpdate>}, TContext> => {
+
+const mutationKey = ['updateAssignmentRule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssignmentRule>>, {id: number;data: BodyType<AssignmentRuleUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateAssignmentRule(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateAssignmentRuleMutationResult = NonNullable<Awaited<ReturnType<typeof updateAssignmentRule>>>
+    export type UpdateAssignmentRuleMutationBody = BodyType<AssignmentRuleUpdate>
+    export type UpdateAssignmentRuleMutationError = ErrorType<void>
+
+    /**
+ * @summary Update a rule
+ */
+export const useUpdateAssignmentRule = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssignmentRule>>, TError,{id: number;data: BodyType<AssignmentRuleUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateAssignmentRule>>,
+        TError,
+        {id: number;data: BodyType<AssignmentRuleUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateAssignmentRuleMutationOptions(options));
+    }
+
+export const getDeleteAssignmentRuleUrl = (id: number,) => {
+
+
+
+
+  return `/api/assignment-rules/${id}`
+}
+
+/**
+ * @summary Delete a rule
+ */
+export const deleteAssignmentRule = async (id: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteAssignmentRuleUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getDeleteAssignmentRuleMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAssignmentRule>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteAssignmentRule>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteAssignmentRule'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteAssignmentRule>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteAssignmentRule(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteAssignmentRuleMutationResult = NonNullable<Awaited<ReturnType<typeof deleteAssignmentRule>>>
+
+    export type DeleteAssignmentRuleMutationError = ErrorType<void>
+
+    /**
+ * @summary Delete a rule
+ */
+export const useDeleteAssignmentRule = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteAssignmentRule>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteAssignmentRule>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteAssignmentRuleMutationOptions(options));
+    }
+
+export const getRunAutoAssignUrl = () => {
+
+
+
+
+  return `/api/cases/auto-assign`
+}
+
+/**
+ * @summary Run the assignment rules engine against all unassigned cases
+ */
+export const runAutoAssign = async ( options?: RequestInit): Promise<AutoAssignResult> => {
+
+  return customFetch<AutoAssignResult>(getRunAutoAssignUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRunAutoAssignMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,void, TContext> => {
+
+const mutationKey = ['runAutoAssign'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runAutoAssign>>, void> = () => {
+
+
+          return  runAutoAssign(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RunAutoAssignMutationResult = NonNullable<Awaited<ReturnType<typeof runAutoAssign>>>
+
+    export type RunAutoAssignMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Run the assignment rules engine against all unassigned cases
+ */
+export const useRunAutoAssign = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof runAutoAssign>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getRunAutoAssignMutationOptions(options));
+    }
 
 export const getListLogsUrl = (params?: ListLogsParams,) => {
   const normalizedParams = new URLSearchParams();
