@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, FileText, Cpu, Settings, LogOut, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, FileText, Cpu, Settings, LogOut, ShieldCheck, UserCheck } from "lucide-react";
 import { NotificationBell } from "@/components/NotificationBell";
 import {
   Sidebar,
@@ -16,6 +16,7 @@ import {
 const NAV_ITEMS = [
   { title: "Dashboard", href: "/", icon: LayoutDashboard },
   { title: "Verification Cases", href: "/cases", icon: FileText },
+  { title: "My Queue", href: "/my-queue", icon: UserCheck },
   { title: "AI Swarm", href: "/agents", icon: Cpu },
 ];
 

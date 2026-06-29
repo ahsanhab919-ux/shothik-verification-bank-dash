@@ -9,6 +9,7 @@ import Dashboard from "@/pages/dashboard";
 import CasesPage from "@/pages/cases";
 import CaseDetail from "@/pages/case-detail";
 import AgentsPage from "@/pages/agents";
+import MyQueuePage from "@/pages/my-queue";
 
 const queryClient = new QueryClient();
 
@@ -20,6 +21,7 @@ function Router() {
         <Route path="/cases" component={CasesPage} />
         <Route path="/cases/:id" component={CaseDetail} />
         <Route path="/agents" component={AgentsPage} />
+        <Route path="/my-queue" component={MyQueuePage} />
         <Route component={NotFound} />
       </Switch>
     </Shell>
