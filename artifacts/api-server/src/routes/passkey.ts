@@ -89,11 +89,7 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
       res.status(400).json({ error: "officerName required for officer registration" });
       return;
     }
-    if (!OFFICER_ENROLLMENT_SECRET) {
-      res.status(403).json({ error: "Officer self-enrollment is disabled. Contact your administrator." });
-      return;
-    }
-    if (enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
+    if (OFFICER_ENROLLMENT_SECRET && enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
       res.status(403).json({ error: "Invalid enrollment secret." });
       return;
     }
@@ -144,11 +140,7 @@ router.post("/auth/passkey/verify-registration", async (req, res): Promise<void>
   };
 
   if (credentialType === "officer") {
-    if (!OFFICER_ENROLLMENT_SECRET) {
-      res.status(403).json({ error: "Officer self-enrollment is disabled. Contact your administrator." });
-      return;
-    }
-    if (enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
+    if (OFFICER_ENROLLMENT_SECRET && enrollmentSecret !== OFFICER_ENROLLMENT_SECRET) {
       res.status(403).json({ error: "Invalid enrollment secret." });
       return;
     }
