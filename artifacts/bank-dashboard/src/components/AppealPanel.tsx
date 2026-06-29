@@ -26,7 +26,7 @@ const STATUS_CONFIG = {
 export function AppealPanel({ caseId, assignedOfficer }: { caseId: number; assignedOfficer: string }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { activeOfficer } = useActiveOfficer();
+  const activeOfficer = useActiveOfficer();
 
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);

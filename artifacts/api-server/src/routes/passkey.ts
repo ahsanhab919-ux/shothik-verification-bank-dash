@@ -19,30 +19,47 @@ const RP_ORIGIN = process.env.RELYING_PARTY_ORIGIN ??
     ? `https://${process.env.REPLIT_DEV_DOMAIN}`
     : "http://localhost");
 
-interface ChallengeEntry {
+interface RegistrationChallengeEntry {
   challenge: string;
   expiresAt: Date;
 }
 
-const challengeStore = new Map<string, ChallengeEntry>();
+interface AuthChallengeEntry {
+  challenge: string;
+  credentialType: "customer" | "officer";
+  expiresAt: Date;
+}
 
-function storeChallenge(key: string, challenge: string) {
-  challengeStore.set(key, {
+const regChallengeStore = new Map<string, RegistrationChallengeEntry>();
+const authChallengeStore = new Map<string, AuthChallengeEntry>();
+
+function storeRegChallenge(key: string, challenge: string) {
+  regChallengeStore.set(key, {
     challenge,
     expiresAt: new Date(Date.now() + 5 * 60 * 1000),
   });
 }
 
-function consumeChallenge(key: string): string | null {
-  const entry = challengeStore.get(key);
-  if (!entry) return null;
-  challengeStore.delete(key);
-  if (entry.expiresAt < new Date()) return null;
+function consumeRegChallenge(key: string): string | null {
+  const entry = regChallengeStore.get(key);
+  regChallengeStore.delete(key);
+  if (!entry || entry.expiresAt < new Date()) return null;
   return entry.challenge;
 }
 
-function credIdToBase64url(id: Uint8Array): string {
-  return Buffer.from(id).toString("base64url");
+function storeAuthChallenge(nonce: string, challenge: string, credentialType: "customer" | "officer") {
+  authChallengeStore.set(nonce, {
+    challenge,
+    credentialType,
+    expiresAt: new Date(Date.now() + 5 * 60 * 1000),
+  });
+}
+
+function consumeAuthChallenge(nonce: string): AuthChallengeEntry | null {
+  const entry = authChallengeStore.get(nonce);
+  authChallengeStore.delete(nonce);
+  if (!entry || entry.expiresAt < new Date()) return null;
+  return entry;
 }
 
 function base64urlToBuffer(s: string): Buffer {
@@ -69,9 +86,7 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
     return;
   }
 
-  const userName = credentialType === "customer"
-    ? `case_${caseId}`
-    : officerName!;
+  const userName = credentialType === "customer" ? `case_${caseId}` : officerName!;
 
   const existingCredentials = await db
     .select()
@@ -100,7 +115,7 @@ router.post("/auth/passkey/registration-options", async (req, res): Promise<void
   const challengeKey = credentialType === "customer"
     ? `reg_customer_${caseId}`
     : `reg_officer_${officerName}`;
-  storeChallenge(challengeKey, options.challenge);
+  storeRegChallenge(challengeKey, options.challenge);
 
   req.log.info({ credentialType, userName }, "Passkey registration options generated");
   res.json(options);
@@ -118,7 +133,7 @@ router.post("/auth/passkey/verify-registration", async (req, res): Promise<void>
     ? `reg_customer_${caseId}`
     : `reg_officer_${officerName}`;
 
-  const expectedChallenge = consumeChallenge(challengeKey);
+  const expectedChallenge = consumeRegChallenge(challengeKey);
   if (!expectedChallenge) {
     res.status(400).json({ error: "Challenge expired or not found. Please try again." });
     return;
@@ -168,31 +183,44 @@ router.post("/auth/passkey/verify-registration", async (req, res): Promise<void>
 router.post("/auth/passkey/authentication-options", async (req, res): Promise<void> => {
   const { credentialType } = req.body as { credentialType: "customer" | "officer" };
 
+  if (!credentialType || !["customer", "officer"].includes(credentialType)) {
+    res.status(400).json({ error: "credentialType must be 'customer' or 'officer'" });
+    return;
+  }
+
   const options = await generateAuthenticationOptions({
     rpID: RP_ID,
     userVerification: "required",
     allowCredentials: [],
   });
 
-  const challengeKey = `auth_${credentialType}_${Date.now()}`;
-  storeChallenge("latest_auth_challenge", options.challenge);
+  const nonce = randomBytes(16).toString("hex");
+  storeAuthChallenge(nonce, options.challenge, credentialType);
 
   req.log.info({ credentialType }, "Passkey authentication options generated");
-  res.json({ ...options, _challengeKey: challengeKey });
+  res.json({ ...options, _authNonce: nonce });
 });
 
 router.post("/auth/passkey/verify-authentication", async (req, res): Promise<void> => {
-  const { response } = req.body as { response: Record<string, unknown> };
+  const { response, _authNonce } = req.body as {
+    response: Record<string, unknown>;
+    _authNonce: string;
+  };
+
+  if (!_authNonce) {
+    res.status(400).json({ error: "Missing auth nonce. Please start authentication again." });
+    return;
+  }
+
+  const challengeEntry = consumeAuthChallenge(_authNonce);
+  if (!challengeEntry) {
+    res.status(400).json({ error: "Challenge expired or invalid. Please try again." });
+    return;
+  }
 
   const credentialIdFromResponse = response.id as string;
   if (!credentialIdFromResponse) {
     res.status(400).json({ error: "Missing credential id in response" });
-    return;
-  }
-
-  const expectedChallenge = consumeChallenge("latest_auth_challenge");
-  if (!expectedChallenge) {
-    res.status(400).json({ error: "Challenge expired. Please try again." });
     return;
   }
 
@@ -206,11 +234,20 @@ router.post("/auth/passkey/verify-authentication", async (req, res): Promise<voi
     return;
   }
 
+  if (storedCred.credentialType !== challengeEntry.credentialType) {
+    req.log.warn(
+      { expected: challengeEntry.credentialType, actual: storedCred.credentialType },
+      "Credential type mismatch on authentication"
+    );
+    res.status(400).json({ error: "Credential type mismatch." });
+    return;
+  }
+
   let verification;
   try {
     verification = await verifyAuthenticationResponse({
       response: response as unknown as Parameters<typeof verifyAuthenticationResponse>[0]["response"],
-      expectedChallenge,
+      expectedChallenge: challengeEntry.challenge,
       expectedOrigin: RP_ORIGIN,
       expectedRPID: RP_ID,
       requireUserVerification: true,

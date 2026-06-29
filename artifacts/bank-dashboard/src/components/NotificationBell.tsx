@@ -13,7 +13,7 @@ const TYPE_CONFIG: Record<string, { icon: React.ElementType; color: string; bg: 
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  const { activeOfficer } = useActiveOfficer();
+  const activeOfficer = useActiveOfficer();
 
   const { data: notifications, refetch } = useListNotifications(
     activeOfficer ? { officer: activeOfficer } : { officer: "" },

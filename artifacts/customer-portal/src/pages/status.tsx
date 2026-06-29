@@ -352,6 +352,7 @@ function BiometricCheckButton({ onResolved }: { onResolved: (caseId: number) => 
       const authResponse = await startAuthentication({ optionsJSON: options });
       const result = await apiFetch("/auth/passkey/verify-authentication", {
         response: authResponse,
+        _authNonce: options._authNonce,
       });
       if (result.verified && result.caseId) {
         onResolved(result.caseId);

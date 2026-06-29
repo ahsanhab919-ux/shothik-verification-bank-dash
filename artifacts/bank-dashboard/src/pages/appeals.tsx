@@ -98,7 +98,7 @@ function ReviewForm({
 }
 
 export default function AppealsPage() {
-  const { activeOfficer } = useActiveOfficer();
+  const activeOfficer = useActiveOfficer();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [expandedId, setExpandedId] = useState<number | null>(null);
 

@@ -41,6 +41,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       const authResponse = await startAuthentication({ optionsJSON: options });
       const result = await apiFetch("/auth/passkey/verify-authentication", {
         response: authResponse,
+        _authNonce: options._authNonce,
       });
       if (result.verified && result.officerName && result.sessionToken) {
         localStorage.setItem("shothik_session_token", result.sessionToken);
