@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import { runAutoAssign } from "../routes/assignmentRules";
+import { pruneExpiredChallenges } from "./challengeStore";
 import { logger } from "./logger";
 
 export function startScheduler() {
@@ -20,5 +21,16 @@ export function startScheduler() {
     { timezone: "Asia/Dhaka" }
   );
 
+  cron.schedule("0 * * * *", async () => {
+    logger.info("Scheduler: pruning expired passkey challenges");
+    try {
+      await pruneExpiredChallenges();
+      logger.info("Scheduler: expired passkey challenges pruned");
+    } catch (err) {
+      logger.error({ err }, "Scheduler: challenge pruning failed");
+    }
+  });
+
   logger.info("Scheduler: daily auto-assign cron registered (09:00 Asia/Dhaka)");
+  logger.info("Scheduler: hourly challenge pruning cron registered");
 }
