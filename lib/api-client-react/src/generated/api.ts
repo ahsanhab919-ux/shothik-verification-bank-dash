@@ -44,6 +44,13 @@ import type {
   MarkAllReadResult,
   Metrics,
   Notification,
+  PasskeyAuthenticationOptionsInput,
+  PasskeyAuthenticationResult,
+  PasskeyOptionsResponse,
+  PasskeyRegistrationOptionsInput,
+  PasskeyRegistrationResult,
+  PasskeyVerifyAuthenticationInput,
+  PasskeyVerifyRegistrationInput,
   Session,
   SessionInput,
   SessionUpdate
@@ -1787,6 +1794,286 @@ export const useMarkNotificationRead = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getMarkNotificationReadMutationOptions(options));
+    }
+
+export const getGetPasskeyRegistrationOptionsUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/registration-options`
+}
+
+/**
+ * @summary Get WebAuthn registration options
+ */
+export const getPasskeyRegistrationOptions = async (passkeyRegistrationOptionsInput: PasskeyRegistrationOptionsInput, options?: RequestInit): Promise<PasskeyOptionsResponse> => {
+
+  return customFetch<PasskeyOptionsResponse>(getGetPasskeyRegistrationOptionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(passkeyRegistrationOptionsInput)
+  }
+);}
+
+
+
+
+export const getGetPasskeyRegistrationOptionsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getPasskeyRegistrationOptions>>, TError,{data: BodyType<PasskeyRegistrationOptionsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof getPasskeyRegistrationOptions>>, TError,{data: BodyType<PasskeyRegistrationOptionsInput>}, TContext> => {
+
+const mutationKey = ['getPasskeyRegistrationOptions'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getPasskeyRegistrationOptions>>, {data: BodyType<PasskeyRegistrationOptionsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  getPasskeyRegistrationOptions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetPasskeyRegistrationOptionsMutationResult = NonNullable<Awaited<ReturnType<typeof getPasskeyRegistrationOptions>>>
+    export type GetPasskeyRegistrationOptionsMutationBody = BodyType<PasskeyRegistrationOptionsInput>
+    export type GetPasskeyRegistrationOptionsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Get WebAuthn registration options
+ */
+export const useGetPasskeyRegistrationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getPasskeyRegistrationOptions>>, TError,{data: BodyType<PasskeyRegistrationOptionsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof getPasskeyRegistrationOptions>>,
+        TError,
+        {data: BodyType<PasskeyRegistrationOptionsInput>},
+        TContext
+      > => {
+      return useMutation(getGetPasskeyRegistrationOptionsMutationOptions(options));
+    }
+
+export const getVerifyPasskeyRegistrationUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/verify-registration`
+}
+
+/**
+ * @summary Verify WebAuthn registration and save credential
+ */
+export const verifyPasskeyRegistration = async (passkeyVerifyRegistrationInput: PasskeyVerifyRegistrationInput, options?: RequestInit): Promise<PasskeyRegistrationResult> => {
+
+  return customFetch<PasskeyRegistrationResult>(getVerifyPasskeyRegistrationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(passkeyVerifyRegistrationInput)
+  }
+);}
+
+
+
+
+export const getVerifyPasskeyRegistrationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyRegistration>>, TError,{data: BodyType<PasskeyVerifyRegistrationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyRegistration>>, TError,{data: BodyType<PasskeyVerifyRegistrationInput>}, TContext> => {
+
+const mutationKey = ['verifyPasskeyRegistration'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyPasskeyRegistration>>, {data: BodyType<PasskeyVerifyRegistrationInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyPasskeyRegistration(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyPasskeyRegistrationMutationResult = NonNullable<Awaited<ReturnType<typeof verifyPasskeyRegistration>>>
+    export type VerifyPasskeyRegistrationMutationBody = BodyType<PasskeyVerifyRegistrationInput>
+    export type VerifyPasskeyRegistrationMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify WebAuthn registration and save credential
+ */
+export const useVerifyPasskeyRegistration = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyRegistration>>, TError,{data: BodyType<PasskeyVerifyRegistrationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyPasskeyRegistration>>,
+        TError,
+        {data: BodyType<PasskeyVerifyRegistrationInput>},
+        TContext
+      > => {
+      return useMutation(getVerifyPasskeyRegistrationMutationOptions(options));
+    }
+
+export const getGetPasskeyAuthenticationOptionsUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/authentication-options`
+}
+
+/**
+ * @summary Get WebAuthn authentication options (discoverable credential mode)
+ */
+export const getPasskeyAuthenticationOptions = async (passkeyAuthenticationOptionsInput: PasskeyAuthenticationOptionsInput, options?: RequestInit): Promise<PasskeyOptionsResponse> => {
+
+  return customFetch<PasskeyOptionsResponse>(getGetPasskeyAuthenticationOptionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(passkeyAuthenticationOptionsInput)
+  }
+);}
+
+
+
+
+export const getGetPasskeyAuthenticationOptionsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getPasskeyAuthenticationOptions>>, TError,{data: BodyType<PasskeyAuthenticationOptionsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof getPasskeyAuthenticationOptions>>, TError,{data: BodyType<PasskeyAuthenticationOptionsInput>}, TContext> => {
+
+const mutationKey = ['getPasskeyAuthenticationOptions'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof getPasskeyAuthenticationOptions>>, {data: BodyType<PasskeyAuthenticationOptionsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  getPasskeyAuthenticationOptions(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type GetPasskeyAuthenticationOptionsMutationResult = NonNullable<Awaited<ReturnType<typeof getPasskeyAuthenticationOptions>>>
+    export type GetPasskeyAuthenticationOptionsMutationBody = BodyType<PasskeyAuthenticationOptionsInput>
+    export type GetPasskeyAuthenticationOptionsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Get WebAuthn authentication options (discoverable credential mode)
+ */
+export const useGetPasskeyAuthenticationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof getPasskeyAuthenticationOptions>>, TError,{data: BodyType<PasskeyAuthenticationOptionsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof getPasskeyAuthenticationOptions>>,
+        TError,
+        {data: BodyType<PasskeyAuthenticationOptionsInput>},
+        TContext
+      > => {
+      return useMutation(getGetPasskeyAuthenticationOptionsMutationOptions(options));
+    }
+
+export const getVerifyPasskeyAuthenticationUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/verify-authentication`
+}
+
+/**
+ * @summary Verify WebAuthn authentication response
+ */
+export const verifyPasskeyAuthentication = async (passkeyVerifyAuthenticationInput: PasskeyVerifyAuthenticationInput, options?: RequestInit): Promise<PasskeyAuthenticationResult> => {
+
+  return customFetch<PasskeyAuthenticationResult>(getVerifyPasskeyAuthenticationUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(passkeyVerifyAuthenticationInput)
+  }
+);}
+
+
+
+
+export const getVerifyPasskeyAuthenticationMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyAuthentication>>, TError,{data: BodyType<PasskeyVerifyAuthenticationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyAuthentication>>, TError,{data: BodyType<PasskeyVerifyAuthenticationInput>}, TContext> => {
+
+const mutationKey = ['verifyPasskeyAuthentication'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyPasskeyAuthentication>>, {data: BodyType<PasskeyVerifyAuthenticationInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  verifyPasskeyAuthentication(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VerifyPasskeyAuthenticationMutationResult = NonNullable<Awaited<ReturnType<typeof verifyPasskeyAuthentication>>>
+    export type VerifyPasskeyAuthenticationMutationBody = BodyType<PasskeyVerifyAuthenticationInput>
+    export type VerifyPasskeyAuthenticationMutationError = ErrorType<void>
+
+    /**
+ * @summary Verify WebAuthn authentication response
+ */
+export const useVerifyPasskeyAuthentication = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyPasskeyAuthentication>>, TError,{data: BodyType<PasskeyVerifyAuthenticationInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof verifyPasskeyAuthentication>>,
+        TError,
+        {data: BodyType<PasskeyVerifyAuthenticationInput>},
+        TContext
+      > => {
+      return useMutation(getVerifyPasskeyAuthenticationMutationOptions(options));
     }
 
 export const getListLogsUrl = (params?: ListLogsParams,) => {

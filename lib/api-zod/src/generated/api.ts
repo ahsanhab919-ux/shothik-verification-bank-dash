@@ -555,6 +555,59 @@ export const MarkNotificationReadResponse = zod.object({
 
 
 /**
+ * @summary Get WebAuthn registration options
+ */
+export const GetPasskeyRegistrationOptionsBody = zod.object({
+  "credentialType": zod.enum(['customer', 'officer']),
+  "caseId": zod.number().nullish(),
+  "officerName": zod.string().nullish()
+})
+
+export const GetPasskeyRegistrationOptionsResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Verify WebAuthn registration and save credential
+ */
+export const VerifyPasskeyRegistrationBody = zod.object({
+  "response": zod.record(zod.string(), zod.unknown()),
+  "credentialType": zod.enum(['customer', 'officer']),
+  "caseId": zod.number().nullish(),
+  "officerName": zod.string().nullish()
+})
+
+export const VerifyPasskeyRegistrationResponse = zod.object({
+  "verified": zod.boolean(),
+  "credentialId": zod.string().nullish()
+})
+
+
+/**
+ * @summary Get WebAuthn authentication options (discoverable credential mode)
+ */
+export const GetPasskeyAuthenticationOptionsBody = zod.object({
+  "credentialType": zod.enum(['customer', 'officer'])
+})
+
+export const GetPasskeyAuthenticationOptionsResponse = zod.record(zod.string(), zod.unknown())
+
+
+/**
+ * @summary Verify WebAuthn authentication response
+ */
+export const VerifyPasskeyAuthenticationBody = zod.object({
+  "response": zod.record(zod.string(), zod.unknown())
+})
+
+export const VerifyPasskeyAuthenticationResponse = zod.object({
+  "verified": zod.boolean(),
+  "caseId": zod.number().nullish(),
+  "officerName": zod.string().nullish(),
+  "sessionToken": zod.string().nullish()
+})
+
+
+/**
  * @summary Get recent agent activity logs
  */
 export const listLogsQueryLimitDefault = 50;

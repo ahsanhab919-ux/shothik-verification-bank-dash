@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { Link, useParams } from "wouter";
+import { Link, useParams, useLocation } from "wouter";
 import { useGetCase, useListCaseAppeals } from "@workspace/api-client-react";
 import {
   ShieldCheck,
@@ -13,8 +13,25 @@ import {
   Activity,
   ChevronRight,
   Gavel,
+  Fingerprint,
 } from "lucide-react";
 import { format } from "date-fns";
+import { startAuthentication } from "@simplewebauthn/browser";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+async function apiFetch(path: string, body: unknown) {
+  const res = await fetch(`${BASE}/api${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: "Unknown error" }));
+    throw new Error(err.error ?? `HTTP ${res.status}`);
+  }
+  return res.json();
+}
 
 const STATUS_CONFIG = {
   pending: {
@@ -116,7 +133,7 @@ function StatusChangeBanner({ status, prevStatus }: { status: string; prevStatus
 
 function AppealStatus({ caseId }: { caseId: number }) {
   const { data: appeals } = useListCaseAppeals(caseId, {
-    query: { refetchInterval: 15000 },
+    query: { queryKey: ["appeals", caseId], refetchInterval: 15000 },
   });
 
   if (!appeals || appeals.length === 0) return null;
@@ -124,7 +141,6 @@ function AppealStatus({ caseId }: { caseId: number }) {
   const latest = appeals[0];
   const isUpheld = latest.status === "upheld";
   const isDismissed = latest.status === "dismissed";
-  const isPending = latest.status === "pending";
 
   return (
     <div
@@ -183,7 +199,7 @@ function AppealStatus({ caseId }: { caseId: number }) {
 
 function CaseResult({ id }: { id: number }) {
   const { data, isLoading, error } = useGetCase(id, {
-    query: { refetchInterval: 10000 },
+    query: { queryKey: ["case", id], refetchInterval: 10000 },
   });
 
   const prevStatusRef = useRef<string | null>(null);
@@ -193,11 +209,9 @@ function CaseResult({ id }: { id: number }) {
     if (!data?.status) return;
     const storageKey = `case_status_${id}`;
     const stored = localStorage.getItem(storageKey);
-    // First load this session — use localStorage as prev
     if (prevStatusRef.current === null) {
       setPrevStatus(stored);
     } else if (prevStatusRef.current !== data.status) {
-      // Status changed during polling
       setPrevStatus(prevStatusRef.current);
     }
     prevStatusRef.current = data.status;
@@ -228,7 +242,6 @@ function CaseResult({ id }: { id: number }) {
   return (
     <div className="space-y-5">
       <StatusChangeBanner status={data.status} prevStatus={prevStatus} />
-      {/* Status card */}
       <div className={`rounded-xl border p-5 ${cfg.bg} ${cfg.border}`}>
         <div className="flex items-start gap-3">
           {cfg.icon}
@@ -237,7 +250,6 @@ function CaseResult({ id }: { id: number }) {
             <p className="text-sm text-muted-foreground mt-0.5">{cfg.desc}</p>
           </div>
         </div>
-        {/* Progress */}
         <div className="mt-4">
           <div className="flex justify-between text-[10px] font-mono text-muted-foreground mb-1.5">
             <span>Submitted</span>
@@ -254,7 +266,6 @@ function CaseResult({ id }: { id: number }) {
         </div>
       </div>
 
-      {/* Details */}
       <div className="bg-white rounded-xl border p-5 space-y-3">
         <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Application Details</p>
         {[
@@ -272,7 +283,6 @@ function CaseResult({ id }: { id: number }) {
         ))}
       </div>
 
-      {/* Trust score (only if set) */}
       {data.trustScore > 0 && (
         <div className="bg-white rounded-xl border p-5">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Verification Score</p>
@@ -301,7 +311,6 @@ function CaseResult({ id }: { id: number }) {
         </div>
       )}
 
-      {/* Agent notes (if any) */}
       {data.agentNotes?.length > 0 && (
         <div className="bg-white rounded-xl border p-5">
           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-3">Verification Notes</p>
@@ -320,7 +329,6 @@ function CaseResult({ id }: { id: number }) {
         </div>
       )}
 
-      {/* Appeal status (for rejected cases) */}
       {data.status === "rejected" && <AppealStatus caseId={data.id} />}
 
       <p className="text-xs text-center text-muted-foreground">
@@ -330,8 +338,70 @@ function CaseResult({ id }: { id: number }) {
   );
 }
 
+function BiometricCheckButton({ onResolved }: { onResolved: (caseId: number) => void }) {
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [error, setError] = useState("");
+
+  async function handleBiometric() {
+    setState("loading");
+    setError("");
+    try {
+      const options = await apiFetch("/auth/passkey/authentication-options", {
+        credentialType: "customer",
+      });
+      const authResponse = await startAuthentication({ optionsJSON: options });
+      const result = await apiFetch("/auth/passkey/verify-authentication", {
+        response: authResponse,
+      });
+      if (result.verified && result.caseId) {
+        onResolved(result.caseId);
+      } else {
+        setError("Could not find your application. Use your reference number below.");
+        setState("error");
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "";
+      if (msg.includes("cancelled") || msg.includes("abort") || msg.includes("NotAllowed")) {
+        setState("idle");
+      } else if (msg.includes("not found") || msg.includes("404")) {
+        setError("No passkey found. Please enter your reference number below.");
+        setState("error");
+      } else {
+        setError("Biometric check failed. Please use your reference number.");
+        setState("error");
+      }
+    }
+  }
+
+  return (
+    <div className="space-y-2">
+      <button
+        onClick={handleBiometric}
+        disabled={state === "loading"}
+        className="w-full flex items-center justify-center gap-2 border border-primary/30 bg-primary/5 hover:bg-primary/10 disabled:opacity-60 text-primary font-medium py-2.5 rounded-lg transition-colors text-sm"
+      >
+        {state === "loading" ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <Fingerprint className="h-4 w-4" />
+        )}
+        {state === "loading" ? "Checking…" : "Check with fingerprint / face"}
+      </button>
+      {error && (
+        <p className="text-xs text-amber-700 text-center">{error}</p>
+      )}
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex-1 h-px bg-border" />
+        <span>or enter reference number</span>
+        <div className="flex-1 h-px bg-border" />
+      </div>
+    </div>
+  );
+}
+
 export default function Status() {
   const params = useParams<{ id?: string }>();
+  const [, navigate] = useLocation();
   const [inputId, setInputId] = useState(params?.id ?? "");
   const [caseId, setCaseId] = useState<number | null>(params?.id ? Number(params.id) : null);
 
@@ -348,9 +418,12 @@ export default function Status() {
     if (n > 0) setCaseId(n);
   }
 
+  function handleBiometricResolved(resolvedCaseId: number) {
+    navigate(`/status/${resolvedCaseId}`);
+  }
+
   return (
     <div className="min-h-screen bg-muted/30 flex flex-col">
-      {/* Header */}
       <header className="border-b bg-white/80 backdrop-blur sticky top-0 z-50">
         <div className="max-w-2xl mx-auto px-4 h-16 flex items-center gap-3">
           <Link href="/" className="text-muted-foreground hover:text-foreground transition-colors">
@@ -365,33 +438,35 @@ export default function Status() {
 
       <main className="flex-1 flex flex-col items-center py-10 px-4">
         <div className="w-full max-w-lg space-y-5">
-          {/* Search */}
           <div className="bg-white rounded-2xl border shadow-sm p-6">
             <h2 className="font-bold text-lg mb-1">Check Application Status</h2>
-            <p className="text-sm text-muted-foreground mb-4">Enter the reference number you received after submitting your application.</p>
-            <form onSubmit={handleSearch} className="flex gap-2">
-              <div className="relative flex-1">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">#</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="Reference number"
-                  value={inputId}
-                  onChange={(e) => setInputId(e.target.value)}
-                  className="w-full border border-input rounded-lg pl-7 pr-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all font-mono"
-                />
-              </div>
-              <button
-                type="submit"
-                className="flex items-center gap-2 bg-primary text-white font-semibold px-4 py-2.5 rounded-lg hover:bg-primary/90 transition-colors text-sm shrink-0"
-              >
-                <Search className="h-4 w-4" />
-                Track
-              </button>
-            </form>
+            <p className="text-sm text-muted-foreground mb-4">Use your saved passkey or enter your reference number.</p>
 
-            {!caseId && (
-              <div className="mt-4 pt-4 border-t">
+            <div className="space-y-4">
+              <BiometricCheckButton onResolved={handleBiometricResolved} />
+
+              <form onSubmit={handleSearch} className="flex gap-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground font-mono text-sm">#</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="Reference number"
+                    value={inputId}
+                    onChange={(e) => setInputId(e.target.value)}
+                    className="w-full border border-input rounded-lg pl-7 pr-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary transition-all font-mono"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="flex items-center gap-2 bg-primary text-white font-semibold px-4 py-2.5 rounded-lg hover:bg-primary/90 transition-colors text-sm shrink-0"
+                >
+                  <Search className="h-4 w-4" />
+                  Track
+                </button>
+              </form>
+
+              {!caseId && (
                 <p className="text-xs text-muted-foreground flex items-center gap-1">
                   <ChevronRight className="h-3 w-3" />
                   Don't have a reference number?{" "}
@@ -399,11 +474,10 @@ export default function Status() {
                     Apply here
                   </Link>
                 </p>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
-          {/* Result */}
           {caseId && (
             <div className="bg-white rounded-2xl border shadow-sm p-6">
               <CaseResult id={caseId} />

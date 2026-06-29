@@ -9,6 +9,7 @@ import assignmentRulesRouter from "./assignmentRules";
 import appealsRouter from "./appeals";
 import notificationsRouter from "./notifications";
 import analyticsRouter from "./analytics";
+import passkeyRouter from "./passkey";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(agentsRouter);
 router.use(logsRouter);
 router.use(notificationsRouter);
 router.use(analyticsRouter);
+router.use(passkeyRouter);
 
 export default router;

@@ -362,6 +362,77 @@ export interface Notification {
   createdAt: string;
 }
 
+export type PasskeyRegistrationOptionsInputCredentialType = typeof PasskeyRegistrationOptionsInputCredentialType[keyof typeof PasskeyRegistrationOptionsInputCredentialType];
+
+
+export const PasskeyRegistrationOptionsInputCredentialType = {
+  customer: 'customer',
+  officer: 'officer',
+} as const;
+
+export interface PasskeyRegistrationOptionsInput {
+  credentialType: PasskeyRegistrationOptionsInputCredentialType;
+  /** @nullable */
+  caseId?: number | null;
+  /** @nullable */
+  officerName?: string | null;
+}
+
+export interface PasskeyOptionsResponse { [key: string]: unknown }
+
+export type PasskeyVerifyRegistrationInputResponse = { [key: string]: unknown };
+
+export type PasskeyVerifyRegistrationInputCredentialType = typeof PasskeyVerifyRegistrationInputCredentialType[keyof typeof PasskeyVerifyRegistrationInputCredentialType];
+
+
+export const PasskeyVerifyRegistrationInputCredentialType = {
+  customer: 'customer',
+  officer: 'officer',
+} as const;
+
+export interface PasskeyVerifyRegistrationInput {
+  response: PasskeyVerifyRegistrationInputResponse;
+  credentialType: PasskeyVerifyRegistrationInputCredentialType;
+  /** @nullable */
+  caseId?: number | null;
+  /** @nullable */
+  officerName?: string | null;
+}
+
+export interface PasskeyRegistrationResult {
+  verified: boolean;
+  /** @nullable */
+  credentialId?: string | null;
+}
+
+export type PasskeyAuthenticationOptionsInputCredentialType = typeof PasskeyAuthenticationOptionsInputCredentialType[keyof typeof PasskeyAuthenticationOptionsInputCredentialType];
+
+
+export const PasskeyAuthenticationOptionsInputCredentialType = {
+  customer: 'customer',
+  officer: 'officer',
+} as const;
+
+export interface PasskeyAuthenticationOptionsInput {
+  credentialType: PasskeyAuthenticationOptionsInputCredentialType;
+}
+
+export type PasskeyVerifyAuthenticationInputResponse = { [key: string]: unknown };
+
+export interface PasskeyVerifyAuthenticationInput {
+  response: PasskeyVerifyAuthenticationInputResponse;
+}
+
+export interface PasskeyAuthenticationResult {
+  verified: boolean;
+  /** @nullable */
+  caseId?: number | null;
+  /** @nullable */
+  officerName?: string | null;
+  /** @nullable */
+  sessionToken?: string | null;
+}
+
 export interface DailyStat {
   date: string;
   approved: number;

@@ -1,2 +1,5 @@
 - [Orval type-alias conflict](orval-type-alias-conflict.md) — inline requestBody schemas generate `type X` aliases that conflict with same-named `const X` Zod schemas in barrel exports; fix by using a named $ref schema instead.
 - [Notification + Analytics pattern](notification-analytics.md) — notifier.ts helper in api-server/lib; notifications table in DB; analytics route does raw SQL aggregations over casesTable; frontend uses generated useListNotifications/useGetAnalytics hooks.
+- [SimpleWebAuthn v13 API changes](simplewebauthn-v13.md) — v13 restructured registrationInfo and verifyAuthenticationResponse; credential.id is Base64URLString not Uint8Array.
+- [Passkey RP config](passkey-rp-config.md) — rpID defaults to REPLIT_DEV_DOMAIN for dev; override with RELYING_PARTY_ID / RELYING_PARTY_ORIGIN for bank DMZ deployment.
+- [Orval generated hook options](orval-query-options.md) — Orval hooks need options as `{ query: { queryKey, refetchInterval } }` not `{ refetchInterval }` flat.

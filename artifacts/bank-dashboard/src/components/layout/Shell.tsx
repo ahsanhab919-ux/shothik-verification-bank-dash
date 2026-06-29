@@ -22,7 +22,11 @@ const NAV_ITEMS = [
   { title: "AI Swarm", href: "/agents", icon: Cpu },
 ];
 
-export function AppSidebar() {
+interface AppSidebarProps {
+  onLogout?: () => void;
+}
+
+export function AppSidebar({ onLogout }: AppSidebarProps) {
   const [location] = useLocation();
 
   return (
@@ -64,7 +68,7 @@ export function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Sign Out">
+            <SidebarMenuButton tooltip="Sign Out" onClick={onLogout}>
               <LogOut />
               <span>Sign Out</span>
             </SidebarMenuButton>
@@ -75,10 +79,15 @@ export function AppSidebar() {
   );
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+interface ShellProps {
+  children: React.ReactNode;
+  onLogout?: () => void;
+}
+
+export function Shell({ children, onLogout }: ShellProps) {
   return (
     <SidebarProvider>
-      <AppSidebar />
+      <AppSidebar onLogout={onLogout} />
       <div className="flex w-full flex-col min-h-screen bg-background">
         <header className="flex h-14 items-center gap-4 border-b border-border/50 bg-card/50 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <SidebarTrigger />

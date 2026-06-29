@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useCreateCase } from "@workspace/api-client-react";
 import { ShieldCheck, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Copy, Check } from "lucide-react";
+import { PasskeyPrompt } from "@/components/PasskeyPrompt";
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -70,6 +71,7 @@ export default function Apply() {
   const [errors, setErrors] = useState<Partial<FormData>>({});
   const [createdCaseId, setCreatedCaseId] = useState<number | null>(null);
   const [copied, setCopied] = useState(false);
+  const [passkeyDone, setPasskeyDone] = useState(false);
 
   const createCase = useCreateCase();
 
@@ -302,6 +304,10 @@ export default function Apply() {
                   </div>
                   <p className="text-xs text-muted-foreground">Save this number to track your application status.</p>
                 </div>
+
+                {!passkeyDone && createdCaseId && (
+                  <PasskeyPrompt caseId={createdCaseId} onDone={() => setPasskeyDone(true)} />
+                )}
 
                 <div className="space-y-2 pt-2">
                   <Link

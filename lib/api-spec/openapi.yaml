@@ -503,6 +503,89 @@ paths:
         "404":
           description: Not found
 
+  # ── Passkey Auth ───────────────────────────────────────────────────────────
+  /auth/passkey/registration-options:
+    post:
+      operationId: getPasskeyRegistrationOptions
+      tags: [auth]
+      summary: Get WebAuthn registration options
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyRegistrationOptionsInput"
+      responses:
+        "200":
+          description: WebAuthn registration options (PublicKeyCredentialCreationOptionsJSON)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptionsResponse"
+
+  /auth/passkey/verify-registration:
+    post:
+      operationId: verifyPasskeyRegistration
+      tags: [auth]
+      summary: Verify WebAuthn registration and save credential
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyVerifyRegistrationInput"
+      responses:
+        "200":
+          description: Registration result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyRegistrationResult"
+        "400":
+          description: Verification failed
+
+  /auth/passkey/authentication-options:
+    post:
+      operationId: getPasskeyAuthenticationOptions
+      tags: [auth]
+      summary: Get WebAuthn authentication options (discoverable credential mode)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyAuthenticationOptionsInput"
+      responses:
+        "200":
+          description: WebAuthn authentication options (PublicKeyCredentialRequestOptionsJSON)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyOptionsResponse"
+
+  /auth/passkey/verify-authentication:
+    post:
+      operationId: verifyPasskeyAuthentication
+      tags: [auth]
+      summary: Verify WebAuthn authentication response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasskeyVerifyAuthenticationInput"
+      responses:
+        "200":
+          description: Authentication result with resolved identity
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PasskeyAuthenticationResult"
+        "400":
+          description: Authentication failed
+        "404":
+          description: Credential not found
+
   # ── Logs ───────────────────────────────────────────────────────────────────
   /logs:
     get:
@@ -976,6 +1059,76 @@ components:
           type: ["string", "null"]
         createdAt:
           type: string
+
+    # ── Passkey Auth ──────────────────────────────────────────────────────────
+    PasskeyRegistrationOptionsInput:
+      type: object
+      required: [credentialType]
+      properties:
+        credentialType:
+          type: string
+          enum: [customer, officer]
+        caseId:
+          type: ["integer", "null"]
+        officerName:
+          type: ["string", "null"]
+
+    PasskeyOptionsResponse:
+      type: object
+      additionalProperties: true
+
+    PasskeyVerifyRegistrationInput:
+      type: object
+      required: [response, credentialType]
+      properties:
+        response:
+          type: object
+          additionalProperties: true
+        credentialType:
+          type: string
+          enum: [customer, officer]
+        caseId:
+          type: ["integer", "null"]
+        officerName:
+          type: ["string", "null"]
+
+    PasskeyRegistrationResult:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+        credentialId:
+          type: ["string", "null"]
+
+    PasskeyAuthenticationOptionsInput:
+      type: object
+      required: [credentialType]
+      properties:
+        credentialType:
+          type: string
+          enum: [customer, officer]
+
+    PasskeyVerifyAuthenticationInput:
+      type: object
+      required: [response]
+      properties:
+        response:
+          type: object
+          additionalProperties: true
+
+    PasskeyAuthenticationResult:
+      type: object
+      required: [verified]
+      properties:
+        verified:
+          type: boolean
+        caseId:
+          type: ["integer", "null"]
+        officerName:
+          type: ["string", "null"]
+        sessionToken:
+          type: ["string", "null"]
 
     # ── Analytics ─────────────────────────────────────────────────────────────
     DailyStat:
