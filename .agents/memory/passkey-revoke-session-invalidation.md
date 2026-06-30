@@ -23,3 +23,11 @@ last-passkey guard (409) — you cannot delete an officer's only remaining crede
 - This pattern makes a "guard fires on the last passkey" test idempotent against a
   shared dev DB that accumulates credentials across runs (each run leaves the
   officer with one credential because the guard blocks the final revoke).
+
+**Shared-DB accumulation trap:** the passkey credentials table is never reset
+between E2E runs, so the officer's credential list grows. Never assume list order
+(e.g. `credentials[0]`) corresponds to the credential the current run just created.
+Capture the specific id you care about right after registering it (the max id at
+that instant is the newest row) and act on that id explicitly. A test that deleted
+`officerCreds[0]` silently revoked an OLD credential, so the resident-key sign-in
+still succeeded and the "no passkey found" recovery assertion failed.

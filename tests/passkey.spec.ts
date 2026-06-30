@@ -250,6 +250,22 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
     );
     expect(sessionToken).toBeTruthy();
 
+    // Capture the id of C1 — the credential VA1 just registered. The shared dev
+    // DB accumulates credentials across runs, so we must target THIS run's
+    // credential explicitly rather than assuming list order. The newest row
+    // (highest auto-increment id) at this point is C1, before C2 is created.
+    const c1Id = await pageA.evaluate(
+      async ({ apiBase, token, officer }: { apiBase: string; token: string; officer: string }) => {
+        const res = await fetch(`${apiBase}/auth/passkey/credentials`, {
+          headers: { "x-session-token": token },
+        });
+        const data = (await res.json()) as { credentials: { id: number; officerName: string | null }[] };
+        const ids = data.credentials.filter((c) => c.officerName === officer).map((c) => c.id);
+        return Math.max(...ids);
+      },
+      { apiBase, token: sessionToken, officer: OFFICER }
+    );
+
     // --- Step 3: Register a second passkey in context B so the officer has ≥2 credentials ---
     // Without this, the server rejects the DELETE with 409 (last-passkey guard).
     const contextB = await browser.newContext();
@@ -288,9 +304,11 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
     );
     // Must have at least 2 after step 3
     expect(officerCreds.length).toBeGreaterThanOrEqual(2);
+    // C1 (captured above) must still be present so we can revoke exactly it.
+    expect(officerCreds.some((c) => c.id === c1Id)).toBe(true);
 
-    // Delete the first one (the credential VA1 registered in step 1)
-    const credToRevoke = officerCreds[0];
+    // Delete C1 — the credential VA1 registered in step 1 — so VA1's resident
+    // credential becomes invalid on the server and the next sign-in 404s.
     const deleteResult = await pageA.evaluate(
       async ({ apiBase, token, id }: { apiBase: string; token: string; id: number }) => {
         const res = await fetch(`${apiBase}/auth/passkey/credentials/${id}`, {
@@ -299,7 +317,7 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
         });
         return { status: res.status, body: await res.json() };
       },
-      { apiBase, token: sessionToken, id: credToRevoke.id }
+      { apiBase, token: sessionToken, id: c1Id }
     );
     expect(deleteResult.status).toBe(200);
     expect(deleteResult.body.deleted).toBe(true);
