@@ -213,14 +213,36 @@ export default function CaseDetail() {
                         src={`https://www.openstreetmap.org/export/embed.html?bbox=${caseData.gpsLng - 0.008},${caseData.gpsLat - 0.006},${caseData.gpsLng + 0.008},${caseData.gpsLat + 0.006}&layer=mapnik&marker=${caseData.gpsLat},${caseData.gpsLng}`}
                       />
                     </div>
-                    <a
-                      href={`https://www.openstreetmap.org/?mlat=${caseData.gpsLat}&mlon=${caseData.gpsLng}#map=17/${caseData.gpsLat}/${caseData.gpsLng}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-primary hover:underline flex items-center gap-1"
-                    >
-                      Open in OpenStreetMap ↗
-                    </a>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <a
+                        href={`https://www.openstreetmap.org/?mlat=${caseData.gpsLat}&mlon=${caseData.gpsLng}#map=17/${caseData.gpsLat}/${caseData.gpsLng}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-primary hover:underline flex items-center gap-1"
+                      >
+                        Open in OpenStreetMap ↗
+                      </a>
+                      {(() => {
+                        const gps = caseData.layerScores?.gps as { details?: { plusCode?: string } } | undefined;
+                        const plusCode = gps?.details?.plusCode;
+                        return plusCode ? (
+                          <>
+                            <span className="text-muted-foreground text-xs">·</span>
+                            <a
+                              href={`https://maps.google.com/?q=${encodeURIComponent(plusCode)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-primary hover:underline flex items-center gap-1"
+                            >
+                              Open Plus Code in Google Maps ↗
+                            </a>
+                            <span className="ml-auto font-mono text-xs bg-muted px-2 py-0.5 rounded border" title="Open Location Code (Plus Code) — ~2m precision">
+                              {plusCode}
+                            </span>
+                          </>
+                        ) : null;
+                      })()}
+                    </div>
                   </div>
                 )}
 

@@ -10,6 +10,10 @@ import {
   CreateCaseResponse,
 } from "@workspace/api-zod";
 import { createNotification } from "../lib/notifier";
+import { OpenLocationCode } from "open-location-code";
+import geoip from "geoip-lite";
+
+const olc = new OpenLocationCode();
 
 const router: IRouter = Router();
 
@@ -96,6 +100,8 @@ async function computeGpsLayerScore(lat: number, lng: number, accuracy: number |
     districtNote = `GPS district "${geo.district}" does NOT match claimed address tokens [${claimedTokens.join(", ")}] — manual review required`;
   }
 
+  const plusCode = olc.encode(lat, lng, 11);
+
   return {
     status: finalStatus,
     score: finalScore,
@@ -104,6 +110,7 @@ async function computeGpsLayerScore(lat: number, lng: number, accuracy: number |
       lat,
       lng,
       accuracyMeters: acc,
+      plusCode,
       geocodedDistrict,
       geocodedDivision: geo.division,
       districtMatch: matched,
@@ -190,6 +197,35 @@ router.post("/cases", async (req, res): Promise<void> => {
       severity: "info",
       message: "Premises photo submitted — pending officer visual inspection",
     });
+  }
+
+  // IP geolocation cross-check
+  const rawIp = (req.headers["x-forwarded-for"] as string | undefined)
+    ?.split(",")[0]?.trim() ?? (req.ip ?? "");
+  const ipGeo = geoip.lookup(rawIp);
+  if (ipGeo) {
+    const ipCountry = ipGeo.country;
+    const ipCity = ipGeo.city || ipGeo.region || "(unknown city)";
+    if (gpsLat != null && gpsLng != null) {
+      const inBD = ipCountry === "BD";
+      const gpsInBD = (layerScores.gps as { details?: { inBangladesh?: boolean } } | undefined)?.details?.inBangladesh ?? false;
+      layerScores.ipGeo = {
+        status: inBD === gpsInBD ? "match" : "mismatch",
+        ipCountry,
+        ipCity,
+        note: inBD
+          ? `Submitting IP appears to be in Bangladesh (${ipCity}) — consistent with GPS`
+          : `Submitting IP resolves to ${ipCountry} (${ipCity}) — does not match Bangladesh GPS claim`,
+      };
+      if (!inBD && gpsInBD) {
+        agentNotes.push({
+          agent: "IP_GEO_CHECKER",
+          timestamp: new Date().toISOString(),
+          severity: "warning",
+          message: `IP geolocation mismatch: submission came from ${ipCountry} (${ipCity}) but GPS claims Bangladesh — possible VPN or proxy use`,
+        });
+      }
+    }
   }
 
   const [row] = await db

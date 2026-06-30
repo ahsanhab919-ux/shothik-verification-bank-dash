@@ -19,6 +19,7 @@ interface LocationData {
   accuracy: number | null;
   status: "idle" | "loading" | "success" | "denied" | "error";
   error?: string;
+  liveAccuracy?: number;
 }
 
 interface PhotoData {
@@ -105,8 +106,11 @@ export default function Apply() {
 
   const [location, setLocation] = useState<LocationData>({ lat: null, lng: null, accuracy: null, status: "idle" });
   const [photo, setPhoto] = useState<PhotoData>({ dataUrl: null, capturing: false });
+  const [createdCase, setCreatedCase] = useState<{ id: number; layerScores?: Record<string, unknown> } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const watchIdRef = useRef<number | null>(null);
+  const bestReadingRef = useRef<GeolocationPosition | null>(null);
 
   const createCase = useCreateCase();
 
@@ -141,25 +145,69 @@ export default function Apply() {
   }
 
   const requestLocation = useCallback(() => {
+    if (watchIdRef.current != null) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    bestReadingRef.current = null;
     setLocation({ lat: null, lng: null, accuracy: null, status: "loading" });
-    navigator.geolocation.getCurrentPosition(
+
+    watchIdRef.current = navigator.geolocation.watchPosition(
       (pos) => {
+        if (!bestReadingRef.current || pos.coords.accuracy < bestReadingRef.current.coords.accuracy) {
+          bestReadingRef.current = pos;
+        }
         setLocation({
           lat: pos.coords.latitude,
           lng: pos.coords.longitude,
           accuracy: Math.round(pos.coords.accuracy),
-          status: "success",
+          status: "loading",
+          liveAccuracy: Math.round(pos.coords.accuracy),
         });
+        // Lock in immediately if excellent fix (≤15m)
+        if (pos.coords.accuracy <= 15 && watchIdRef.current != null) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+          watchIdRef.current = null;
+          setLocation({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy),
+            status: "success",
+          });
+        }
       },
       (err) => {
-        setLocation({
-          lat: null, lng: null, accuracy: null,
-          status: err.code === 1 ? "denied" : "error",
-          error: err.code === 1 ? "Location access was denied" : "Could not get location",
-        });
+        if (watchIdRef.current != null) {
+          navigator.geolocation.clearWatch(watchIdRef.current);
+          watchIdRef.current = null;
+        }
+        if (!bestReadingRef.current) {
+          setLocation({
+            lat: null, lng: null, accuracy: null,
+            status: err.code === 1 ? "denied" : "error",
+            error: err.code === 1 ? "Location access was denied" : "Could not get location",
+          });
+        }
       },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
     );
+
+    // After 8 seconds, lock in best reading obtained
+    setTimeout(() => {
+      if (watchIdRef.current != null) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
+      }
+      const best = bestReadingRef.current;
+      if (best) {
+        setLocation({
+          lat: best.coords.latitude,
+          lng: best.coords.longitude,
+          accuracy: Math.round(best.coords.accuracy),
+          status: "success",
+        });
+      }
+    }, 8000);
   }, []);
 
   const startCamera = useCallback(async () => {
@@ -228,6 +276,7 @@ export default function Apply() {
         {
           onSuccess: (data) => {
             setCreatedCaseId(data.id);
+            setCreatedCase({ id: data.id, layerScores: data.layerScores as Record<string, unknown> });
             setStep(5);
           },
         }
@@ -363,17 +412,25 @@ export default function Apply() {
                   )}
 
                   {location.status === "loading" && (
-                    <div className="flex items-center justify-center gap-2 py-2 text-sm text-muted-foreground">
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Getting location…
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-center gap-2 py-1 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                        <span>Improving accuracy…</span>
+                      </div>
+                      {location.liveAccuracy != null && (
+                        <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-700 flex items-center justify-between">
+                          <span>Current reading</span>
+                          <span className="font-mono font-medium">±{location.liveAccuracy}m</span>
+                        </div>
+                      )}
                     </div>
                   )}
 
                   {location.status === "success" && (
                     <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs font-mono text-emerald-700 space-y-1">
-                      <div>Lat: {location.lat?.toFixed(6)}</div>
-                      <div>Lng: {location.lng?.toFixed(6)}</div>
-                      <div>Accuracy: ±{location.accuracy}m</div>
+                      <div className="flex justify-between"><span className="text-emerald-500">Lat</span><span>{location.lat?.toFixed(6)}</span></div>
+                      <div className="flex justify-between"><span className="text-emerald-500">Lng</span><span>{location.lng?.toFixed(6)}</span></div>
+                      <div className="flex justify-between"><span className="text-emerald-500">Accuracy</span><span>±{location.accuracy}m</span></div>
                     </div>
                   )}
 
@@ -556,6 +613,17 @@ export default function Apply() {
                     </button>
                   </div>
                   <p className="text-xs text-muted-foreground">Save this number to track your application status.</p>
+                  {(() => {
+                    const gps = createdCase?.layerScores?.gps as { details?: { plusCode?: string } } | undefined;
+                    const plusCode = gps?.details?.plusCode;
+                    return plusCode ? (
+                      <div className="border-t pt-3 mt-1">
+                        <p className="text-xs text-muted-foreground mb-1">Your location Plus Code</p>
+                        <p className="font-mono text-sm font-semibold text-foreground tracking-wide">{plusCode}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">Paste into Google Maps to see your exact location pin.</p>
+                      </div>
+                    ) : null;
+                  })()}
                 </div>
 
                 {!passkeyDone && createdCaseId && (

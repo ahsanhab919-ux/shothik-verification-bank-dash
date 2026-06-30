@@ -6,3 +6,4 @@
 - [Customer portal API routing bug](customer-portal-api-routing.md) — inline apiFetch in PasskeyPrompt/status.tsx must use `/api/...` not `${BASE_URL}/api/...`; the `/portal/api/...` path routes to the Vite server, not the API server.
 - [RuView Field Agent Kit](ruview-field-agent-kit.md) — future WiFi CSI presence-detection kit for bank field visits; ESP32-S3 mesh, NOT for the remote portal; build only if a bank requests physical field visit workflow.
 - [Remote Verification Enhancements](remote-verification-enhancements.md) — prioritised roadmap for improving remote address verification: reverse geocoding, PORICHOY NID API, WiFi connection anchor, utility bill OCR, object storage for photos, video liveness.
+- [geoip-lite esbuild external](geoip-lite-esbuild.md) — must be in esbuild external list; reads binary .dat files via path traversal that breaks when bundled.
