@@ -4,3 +4,5 @@
 - [Passkey RP config](passkey-rp-config.md) — rpID defaults to REPLIT_DEV_DOMAIN for dev; override with RELYING_PARTY_ID / RELYING_PARTY_ORIGIN for bank DMZ deployment.
 - [Orval generated hook options](orval-query-options.md) — Orval hooks need options as `{ query: { queryKey, refetchInterval } }` not `{ refetchInterval }` flat.
 - [Customer portal API routing bug](customer-portal-api-routing.md) — inline apiFetch in PasskeyPrompt/status.tsx must use `/api/...` not `${BASE_URL}/api/...`; the `/portal/api/...` path routes to the Vite server, not the API server.
+- [RuView Field Agent Kit](ruview-field-agent-kit.md) — future WiFi CSI presence-detection kit for bank field visits; ESP32-S3 mesh, NOT for the remote portal; build only if a bank requests physical field visit workflow.
+- [Remote Verification Enhancements](remote-verification-enhancements.md) — prioritised roadmap for improving remote address verification: reverse geocoding, PORICHOY NID API, WiFi connection anchor, utility bill OCR, object storage for photos, video liveness.
