@@ -1,0 +1,232 @@
+/**
+ * Integration tests: routes exercised against the real Postgres schema.
+ *
+ * These tests do NOT mock @workspace/db.  The Vitest setupFile
+ * (integration-setup.ts) replaces it with a Drizzle instance that points to
+ * an isolated test schema created fresh by the globalSetup.  Any mismatch
+ * between the Drizzle schema definition and what the routes actually query
+ * (renamed columns, dropped columns, wrong table names in raw SQL) surfaces
+ * as a real query error — something the mocked smoke tests cannot catch.
+ *
+ * If DATABASE_URL is not set, the globalSetup fails with an explicit error
+ * before any test runs.  There is no silent-skip mode.
+ */
+import { describe, it, expect, beforeAll } from "vitest";
+import request from "supertest";
+import { buildApp } from "../test-utils/app.js";
+
+// Unique marker to scope test data within the test run.  Useful for
+// readability if rows are ever inspected manually.
+const TEST_NID = `INT_TEST_${Date.now()}`;
+
+describe("Integration — cases & analytics routes against real DB schema", () => {
+  const app = buildApp();
+  let createdCaseId: number;
+
+  beforeAll(async () => {
+    // Create one test case via the real HTTP route so the full insert path
+    // (Drizzle ORM → real column names) is exercised against the live schema.
+    const res = await request(app)
+      .post("/api/cases")
+      .send({
+        applicantName: "Integration Test User",
+        nidNumber: TEST_NID,
+        claimedAddress: "Dhaka, Bangladesh",
+        loanAmount: 75000,
+        gpsLat: 23.8103,
+        gpsLng: 90.4125,
+        gpsAccuracy: 40,
+      });
+
+    if (res.status !== 201) {
+      throw new Error(
+        `beforeAll: POST /api/cases failed — status ${res.status}: ${JSON.stringify(res.body)}`,
+      );
+    }
+    createdCaseId = res.body.id as number;
+  });
+
+  // No afterAll data cleanup: the globalSetup teardown drops the entire test
+  // schema (including all rows) after all test files finish.
+
+  // ── POST /api/cases ──────────────────────────────────────────────────────
+
+  describe("POST /api/cases", () => {
+    it("returns 201 and a well-formed case object written to the real schema", async () => {
+      const res = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Integration Test User 2",
+          nidNumber: `${TEST_NID}_B`,
+          claimedAddress: "Chittagong, Bangladesh",
+          loanAmount: 30000,
+        });
+
+      expect(res.status).toBe(201);
+      expect(res.body).toMatchObject({
+        applicantName: "Integration Test User 2",
+        nidNumber: `${TEST_NID}_B`,
+        status: "pending",
+        loanAmount: 30000,
+        trustScore: expect.any(Number),
+        layerScores: expect.any(Object),
+        agentNotes: expect.any(Array),
+        fallbacks: expect.any(Array),
+      });
+      expect(typeof res.body.id).toBe("number");
+      expect(typeof res.body.createdAt).toBe("string");
+      expect(typeof res.body.updatedAt).toBe("string");
+    });
+
+    it("returns 400 when required fields are absent", async () => {
+      const res = await request(app).post("/api/cases").send({});
+      expect(res.status).toBe(400);
+    });
+  });
+
+  // ── GET /api/cases ───────────────────────────────────────────────────────
+
+  describe("GET /api/cases", () => {
+    it("returns 200 with pagination wrapper shape", async () => {
+      const res = await request(app).get("/api/cases");
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        cases: expect.any(Array),
+        total: expect.any(Number),
+        page: 1,
+        limit: expect.any(Number),
+      });
+    });
+
+    it("can filter by nidNumber search and find the test-inserted case", async () => {
+      const res = await request(app).get(
+        `/api/cases?search=${encodeURIComponent(TEST_NID)}`,
+      );
+      expect(res.status).toBe(200);
+      expect(res.body.cases.length).toBeGreaterThanOrEqual(1);
+
+      const found = (res.body.cases as Array<Record<string, unknown>>).find(
+        (c) => c.nidNumber === TEST_NID,
+      );
+      expect(found).toBeDefined();
+      expect(found!.applicantName).toBe("Integration Test User");
+      // Dates must arrive as ISO strings, not Date objects
+      expect(typeof found!.createdAt).toBe("string");
+      expect(typeof found!.updatedAt).toBe("string");
+    });
+
+    it("returns trustScore and GPS columns read from the real DB", async () => {
+      const res = await request(app).get(
+        `/api/cases?search=${encodeURIComponent(TEST_NID)}`,
+      );
+      expect(res.status).toBe(200);
+
+      const found = (res.body.cases as Array<Record<string, unknown>>).find(
+        (c) => c.nidNumber === TEST_NID,
+      );
+      expect(found).toBeDefined();
+      // GPS was supplied → trust score must be non-zero
+      expect(found!.trustScore).toBeGreaterThan(0);
+      expect(found!.gpsLat).toBeCloseTo(23.8103, 1);
+      expect(found!.gpsLng).toBeCloseTo(90.4125, 1);
+    });
+  });
+
+  // ── GET /api/cases/:id ───────────────────────────────────────────────────
+
+  describe("GET /api/cases/:id", () => {
+    it("returns 200 with the full case shape for an existing row", async () => {
+      const res = await request(app).get(`/api/cases/${createdCaseId}`);
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: createdCaseId,
+        applicantName: "Integration Test User",
+        nidNumber: TEST_NID,
+        status: "pending",
+        loanAmount: 75000,
+        layerScores: expect.any(Object),
+        agentNotes: expect.any(Array),
+        fallbacks: expect.any(Array),
+      });
+    });
+
+    it("returns 404 for a very large non-existent id", async () => {
+      const res = await request(app).get("/api/cases/999999999");
+      expect(res.status).toBe(404);
+    });
+  });
+
+  // ── PATCH /api/cases/:id ─────────────────────────────────────────────────
+
+  describe("PATCH /api/cases/:id", () => {
+    it("persists a status update and the change is visible on re-fetch", async () => {
+      const res = await request(app)
+        .patch(`/api/cases/${createdCaseId}`)
+        .send({ status: "review" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe("review");
+      expect(res.body.id).toBe(createdCaseId);
+
+      // Confirm persistence by re-fetching through the ORM.
+      const verify = await request(app).get(`/api/cases/${createdCaseId}`);
+      expect(verify.status).toBe(200);
+      expect(verify.body.status).toBe("review");
+    });
+  });
+
+  // ── GET /api/analytics ───────────────────────────────────────────────────
+
+  describe("GET /api/analytics", () => {
+    it("returns 200 — raw SQL queries resolve against the real schema columns", async () => {
+      // The analytics route runs three raw SQL statements referencing the
+      // 'cases' table by its actual column names (created_at, status,
+      // assigned_officer, …).  A renamed column would cause a Postgres error
+      // → 500 here, making this test the canary for raw-SQL / schema drift.
+      const res = await request(app).get("/api/analytics");
+      expect(res.status).toBe(200);
+    });
+
+    it("response has the expected top-level shape", async () => {
+      const res = await request(app).get("/api/analytics");
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        dailyStats: expect.any(Array),
+        officerWorkload: expect.any(Array),
+        approvalRate: expect.any(Number),
+      });
+    });
+
+    it("approvalRate is a finite number in [0, 100]", async () => {
+      const res = await request(app).get("/api/analytics");
+      expect(res.status).toBe(200);
+      const { approvalRate } = res.body as { approvalRate: number };
+      expect(Number.isFinite(approvalRate)).toBe(true);
+      expect(approvalRate).toBeGreaterThanOrEqual(0);
+      expect(approvalRate).toBeLessThanOrEqual(100);
+    });
+
+    it("dailyStats entries contain numeric per-status counts", async () => {
+      const res = await request(app).get("/api/analytics");
+      expect(res.status).toBe(200);
+      for (const entry of res.body.dailyStats as Record<string, unknown>[]) {
+        expect(typeof entry.date).toBe("string");
+        for (const key of ["approved", "rejected", "pending", "review"]) {
+          expect(typeof entry[key]).toBe("number");
+        }
+      }
+    });
+
+    it("officerWorkload entries contain numeric count fields", async () => {
+      const res = await request(app).get("/api/analytics");
+      expect(res.status).toBe(200);
+      for (const entry of res.body
+        .officerWorkload as Record<string, unknown>[]) {
+        expect(typeof entry.officer).toBe("string");
+        for (const key of ["total", "pending", "approved", "rejected", "review"]) {
+          expect(typeof entry[key]).toBe("number");
+        }
+      }
+    });
+  });
+});
