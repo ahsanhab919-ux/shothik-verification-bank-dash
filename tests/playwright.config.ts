@@ -20,6 +20,28 @@ export default defineConfig({
       executablePath: CHROMIUM_PATH,
     },
   },
+  webServer: [
+    {
+      command: "PORT=8080 pnpm --filter @workspace/api-server run dev",
+      url: "http://localhost:8080/api/healthz",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+    {
+      command:
+        "PORT=23434 BASE_PATH=/portal/ pnpm --filter @workspace/customer-portal run dev",
+      url: "http://localhost:23434/portal/",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+    {
+      command:
+        "PORT=19842 BASE_PATH=/ pnpm --filter @workspace/bank-dashboard run dev",
+      url: "http://localhost:19842/",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+  ],
   projects: [
     {
       name: "chromium",
