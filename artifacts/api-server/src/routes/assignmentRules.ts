@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
-import { eq, asc, isNull } from "drizzle-orm";
-import { db, casesTable, assignmentRulesTable } from "@workspace/db";
+import { eq, asc, desc, isNull } from "drizzle-orm";
+import { db, casesTable, assignmentRulesTable, autoAssignRunsTable } from "@workspace/db";
 import { OFFICERS } from "../lib/officers";
 
 const router: IRouter = Router();
@@ -189,7 +189,7 @@ router.delete("/assignment-rules/:id", async (req, res): Promise<void> => {
 
 export async function runAutoAssign(
   log?: { info: (obj: object, msg: string) => void },
-  options?: { enableFallback?: boolean }
+  options?: { enableFallback?: boolean; triggeredBy?: string }
 ): Promise<{
   assigned: number;
   skipped: number;
@@ -197,6 +197,7 @@ export async function runAutoAssign(
   skippedCases: { caseId: number; reason: string }[];
 }> {
   const enableFallback = options?.enableFallback ?? false;
+  const triggeredBy = options?.triggeredBy ?? "unknown";
 
   const [unassignedCases, rules] = await Promise.all([
     db
@@ -211,8 +212,28 @@ export async function runAutoAssign(
       .orderBy(asc(assignmentRulesTable.priority), asc(assignmentRulesTable.id)),
   ]);
 
+  async function persistAndReturn(result: {
+    assigned: number;
+    skipped: number;
+    assignments: { caseId: number; officer: string; ruleName: string }[];
+    skippedCases: { caseId: number; reason: string }[];
+  }) {
+    await db.insert(autoAssignRunsTable).values({
+      triggeredBy,
+      assignedCount: result.assigned,
+      skippedCount: result.skipped,
+      assignments: result.assignments,
+      skippedCases: result.skippedCases,
+    });
+    log?.info(
+      { assigned: result.assigned, skipped: result.skipped, skippedCaseIds: result.skippedCases.map((s) => s.caseId) },
+      "Auto-assign run complete"
+    );
+    return result;
+  }
+
   if (unassignedCases.length === 0) {
-    return { assigned: 0, skipped: 0, assignments: [], skippedCases: [] };
+    return persistAndReturn({ assigned: 0, skipped: 0, assignments: [], skippedCases: [] });
   }
 
   if (rules.length === 0 && !enableFallback) {
@@ -220,7 +241,7 @@ export async function runAutoAssign(
       caseId: c.id,
       reason: "no rules configured",
     }));
-    return { assigned: 0, skipped: unassignedCases.length, assignments: [], skippedCases };
+    return persistAndReturn({ assigned: 0, skipped: unassignedCases.length, assignments: [], skippedCases });
   }
 
   const officerNames = OFFICERS.map((o) => o.name);
@@ -290,25 +311,42 @@ export async function runAutoAssign(
     );
   }
 
-  const result = {
+  return persistAndReturn({
     assigned: assignments.length,
     skipped: skippedCases.length,
     assignments,
     skippedCases,
-  };
-
-  log?.info(
-    { assigned: result.assigned, skipped: result.skipped, skippedCaseIds: skippedCases.map((s) => s.caseId) },
-    "Auto-assign run complete"
-  );
-
-  return result;
+  });
 }
+
+router.get("/cases/auto-assign/history", async (req, res): Promise<void> => {
+  const limitParam = typeof req.query.limit === "string" ? parseInt(req.query.limit, 10) : 20;
+  const limit = isNaN(limitParam) || limitParam < 1 ? 20 : Math.min(limitParam, 100);
+
+  const runs = await db
+    .select()
+    .from(autoAssignRunsTable)
+    .orderBy(desc(autoAssignRunsTable.createdAt))
+    .limit(limit);
+
+  res.json(
+    runs.map((r) => ({
+      id: r.id,
+      triggeredBy: r.triggeredBy,
+      assignedCount: r.assignedCount,
+      skippedCount: r.skippedCount,
+      assignments: r.assignments,
+      skippedCases: r.skippedCases,
+      createdAt: r.createdAt.toISOString(),
+    }))
+  );
+});
 
 router.post("/cases/auto-assign", async (req, res): Promise<void> => {
   const body = req.body as Record<string, unknown> | undefined;
   const enableFallback = typeof body?.enableFallback === "boolean" ? body.enableFallback : false;
-  const result = await runAutoAssign(req.log, { enableFallback });
+  const triggeredBy = typeof body?.triggeredBy === "string" && body.triggeredBy.trim() ? body.triggeredBy.trim() : "manual";
+  const result = await runAutoAssign(req.log, { enableFallback, triggeredBy });
   res.json(result);
 });
 

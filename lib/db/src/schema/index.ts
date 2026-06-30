@@ -2,6 +2,7 @@ export * from "./cases";
 export * from "./sessions";
 export * from "./agentLogs";
 export * from "./assignmentRules";
+export * from "./autoAssignRuns";
 export * from "./appeals";
 export * from "./notifications";
 export * from "./passkeyCredentials";

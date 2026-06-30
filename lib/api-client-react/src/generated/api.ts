@@ -30,12 +30,14 @@ import type {
   AssignmentRuleUpdate,
   AutoAssignRequest,
   AutoAssignResult,
+  AutoAssignRun,
   Case,
   CaseInput,
   CaseListResponse,
   CaseUpdate,
   DeleteCredentialResponse,
   ErrorEnvelope,
+  GetAutoAssignHistoryParams,
   HealthStatus,
   ListAppealsParams,
   ListCasesParams,
@@ -1500,6 +1502,90 @@ export const useRunAutoAssign = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getRunAutoAssignMutationOptions(options));
     }
+
+export const getGetAutoAssignHistoryUrl = (params?: GetAutoAssignHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/cases/auto-assign/history?${stringifiedParams}` : `/api/cases/auto-assign/history`
+}
+
+/**
+ * @summary Get recent auto-assign run history
+ */
+export const getAutoAssignHistory = async (params?: GetAutoAssignHistoryParams, options?: RequestInit): Promise<AutoAssignRun[]> => {
+
+  return customFetch<AutoAssignRun[]>(getGetAutoAssignHistoryUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAutoAssignHistoryQueryKey = (params?: GetAutoAssignHistoryParams,) => {
+    return [
+    `/api/cases/auto-assign/history`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAutoAssignHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getAutoAssignHistory>>, TError = ErrorType<unknown>>(params?: GetAutoAssignHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAutoAssignHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAutoAssignHistoryQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAutoAssignHistory>>> = ({ signal }) => getAutoAssignHistory(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAutoAssignHistory>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAutoAssignHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getAutoAssignHistory>>>
+export type GetAutoAssignHistoryQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get recent auto-assign run history
+ */
+
+export function useGetAutoAssignHistory<TData = Awaited<ReturnType<typeof getAutoAssignHistory>>, TError = ErrorType<unknown>>(
+ params?: GetAutoAssignHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAutoAssignHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAutoAssignHistoryQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getGetAnalyticsUrl = () => {
 

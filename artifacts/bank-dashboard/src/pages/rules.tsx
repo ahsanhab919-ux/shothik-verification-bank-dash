@@ -5,9 +5,11 @@ import {
   useUpdateAssignmentRule,
   useDeleteAssignmentRule,
   useRunAutoAssign,
+  useGetAutoAssignHistory,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { OFFICERS } from "@/lib/officers";
+import { useActiveOfficer } from "@/hooks/use-active-officer";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Plus, Trash2, Play, Zap, CheckCircle2, ToggleLeft, ToggleRight,
   GripVertical, Shield, TrendingDown, TrendingUp, Users, Inbox,
-  ChevronUp, ChevronDown, AlertTriangle, RefreshCw,
+  ChevronUp, ChevronDown, AlertTriangle, RefreshCw, Clock,
 } from "lucide-react";
 
 const CONDITION_TYPES = [
@@ -149,8 +151,10 @@ const EMPTY_FORM = {
 export default function RulesPage() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const activeOfficer = useActiveOfficer();
 
   const { data: rules = [], isLoading } = useListAssignmentRules();
+  const { data: history = [], isLoading: historyLoading } = useGetAutoAssignHistory({ limit: 20 });
   const createRule = useCreateAssignmentRule();
   const updateRule = useUpdateAssignmentRule();
   const deleteRule = useDeleteAssignmentRule();
@@ -230,9 +234,12 @@ export default function RulesPage() {
   }
 
   async function handleAutoAssign() {
-    const result = await autoAssign.mutateAsync({ data: { enableFallback } });
+    const result = await autoAssign.mutateAsync({
+      data: { enableFallback, triggeredBy: activeOfficer ?? "manual" },
+    });
     setLastResult(result);
     queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/cases/auto-assign/history"] });
     toast({
       title: `Auto-assign complete`,
       description: `${result.assigned} case${result.assigned !== 1 ? "s" : ""} assigned, ${result.skipped} skipped`,
@@ -477,6 +484,121 @@ export default function RulesPage() {
                 </div>
               </CardContent>
             </Card>
+          )}
+        </div>
+      )}
+
+      {/* History */}
+      <Card className="border-border/50 bg-card/50 backdrop-blur">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-muted-foreground" />
+            <CardTitle className="text-base">Run History</CardTitle>
+          </div>
+          <CardDescription>
+            Past auto-assign runs — including overnight scheduled runs. Shows the last 20.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="p-4 pt-0 space-y-3">
+          {historyLoading ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <Skeleton key={i} className="h-16 w-full rounded-xl" />
+            ))
+          ) : history.length === 0 ? (
+            <div className="flex flex-col items-center py-8 text-center text-muted-foreground gap-2">
+              <Clock className="h-8 w-8 opacity-25" />
+              <p className="text-sm">No runs recorded yet. Run auto-assign to see history here.</p>
+            </div>
+          ) : (
+            history.map((run) => (
+              <HistoryRunCard key={run.id} run={run} />
+            ))
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function HistoryRunCard({ run }: {
+  run: {
+    id: number;
+    triggeredBy: string;
+    assignedCount: number;
+    skippedCount: number;
+    assignments: { caseId: number; officer: string; ruleName: string }[];
+    skippedCases: { caseId: number; reason: string }[];
+    createdAt: string;
+  };
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const date = new Date(run.createdAt);
+  const label =
+    run.triggeredBy === "scheduler"
+      ? "Scheduled (overnight)"
+      : `Manual — ${run.triggeredBy}`;
+
+  return (
+    <div className="rounded-xl border border-border/50 bg-card/60 overflow-hidden">
+      <button
+        className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-muted/20 transition-colors"
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-medium truncate">{label}</span>
+            <Badge variant={run.skippedCount > 0 ? "secondary" : "default"} className="text-[11px] shrink-0">
+              {run.assignedCount} assigned
+            </Badge>
+            {run.skippedCount > 0 && (
+              <Badge variant="outline" className="text-[11px] shrink-0 border-amber-500/50 text-amber-600 dark:text-amber-400">
+                {run.skippedCount} skipped
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}{" "}
+            at {date.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}
+          </p>
+        </div>
+        {expanded ? (
+          <ChevronUp className="h-4 w-4 text-muted-foreground shrink-0" />
+        ) : (
+          <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
+        )}
+      </button>
+
+      {expanded && (
+        <div className="border-t border-border/30 px-4 pb-3 pt-3 space-y-3">
+          {run.assignments.length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-1.5">Assigned</p>
+              <div className="space-y-1">
+                {run.assignments.map((a) => (
+                  <div key={a.caseId} className="flex items-center gap-2 text-xs">
+                    <span className="font-mono text-muted-foreground w-14">#{a.caseId}</span>
+                    <span className="font-medium">{a.officer}</span>
+                    <span className="text-muted-foreground">via "{a.ruleName}"</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {run.skippedCases.length > 0 && (
+            <div>
+              <p className="text-xs font-medium text-amber-600 dark:text-amber-400 uppercase tracking-wide mb-1.5">Skipped</p>
+              <div className="space-y-1">
+                {run.skippedCases.map((s) => (
+                  <div key={s.caseId} className="flex items-center gap-2 text-xs">
+                    <span className="font-mono text-muted-foreground w-14">#{s.caseId}</span>
+                    <span className="text-amber-700 dark:text-amber-400">{s.reason}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {run.assignments.length === 0 && run.skippedCases.length === 0 && (
+            <p className="text-xs text-muted-foreground">No unassigned cases found — nothing to do.</p>
           )}
         </div>
       )}

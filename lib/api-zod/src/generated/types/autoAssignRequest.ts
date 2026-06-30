@@ -9,4 +9,6 @@
 export interface AutoAssignRequest {
   /** When true, cases that match no rule are assigned round-robin across all officers instead of being skipped */
   enableFallback?: boolean;
+  /** Name of the officer (or system) that triggered this run */
+  triggeredBy?: string;
 }

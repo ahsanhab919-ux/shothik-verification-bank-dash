@@ -430,6 +430,27 @@ paths:
               schema:
                 $ref: "#/components/schemas/AutoAssignResult"
 
+  /cases/auto-assign/history:
+    get:
+      operationId: getAutoAssignHistory
+      tags: [assignment-rules]
+      summary: Get recent auto-assign run history
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: List of recent auto-assign runs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AutoAssignRun"
+
   # ── Analytics ──────────────────────────────────────────────────────────────
   /analytics:
     get:
@@ -1121,6 +1142,46 @@ components:
         enableFallback:
           type: boolean
           description: When true, cases that match no rule are assigned round-robin across all officers instead of being skipped
+        triggeredBy:
+          type: string
+          description: Name of the officer (or system) that triggered this run
+
+    AutoAssignRun:
+      type: object
+      required: [id, triggeredBy, assignedCount, skippedCount, assignments, skippedCases, createdAt]
+      properties:
+        id:
+          type: integer
+        triggeredBy:
+          type: string
+        assignedCount:
+          type: integer
+        skippedCount:
+          type: integer
+        assignments:
+          type: array
+          items:
+            type: object
+            required: [caseId, officer, ruleName]
+            properties:
+              caseId:
+                type: integer
+              officer:
+                type: string
+              ruleName:
+                type: string
+        skippedCases:
+          type: array
+          items:
+            type: object
+            required: [caseId, reason]
+            properties:
+              caseId:
+                type: integer
+              reason:
+                type: string
+        createdAt:
+          type: string
 
     AutoAssignResult:
       type: object

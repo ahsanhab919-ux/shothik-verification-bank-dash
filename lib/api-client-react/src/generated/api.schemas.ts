@@ -308,6 +308,29 @@ export interface AssignmentRuleUpdate {
 export interface AutoAssignRequest {
   /** When true, cases that match no rule are assigned round-robin across all officers instead of being skipped */
   enableFallback?: boolean;
+  /** Name of the officer (or system) that triggered this run */
+  triggeredBy?: string;
+}
+
+export type AutoAssignRunAssignmentsItem = {
+  caseId: number;
+  officer: string;
+  ruleName: string;
+};
+
+export type AutoAssignRunSkippedCasesItem = {
+  caseId: number;
+  reason: string;
+};
+
+export interface AutoAssignRun {
+  id: number;
+  triggeredBy: string;
+  assignedCount: number;
+  skippedCount: number;
+  assignments: AutoAssignRunAssignmentsItem[];
+  skippedCases: AutoAssignRunSkippedCasesItem[];
+  createdAt: string;
 }
 
 export type AutoAssignResultAssignmentsItem = {
@@ -556,6 +579,10 @@ export const ListAppealsStatus = {
   upheld: 'upheld',
   dismissed: 'dismissed',
 } as const;
+
+export type GetAutoAssignHistoryParams = {
+limit?: number;
+};
 
 export type ListNotificationsParams = {
 officer: string;

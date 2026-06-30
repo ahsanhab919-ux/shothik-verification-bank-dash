@@ -488,7 +488,8 @@ export const DeleteAssignmentRuleResponse = zod.void()
  * @summary Run the assignment rules engine against all unassigned cases
  */
 export const RunAutoAssignBody = zod.object({
-  "enableFallback": zod.boolean().optional().describe('When true, cases that match no rule are assigned round-robin across all officers instead of being skipped')
+  "enableFallback": zod.boolean().optional().describe('When true, cases that match no rule are assigned round-robin across all officers instead of being skipped'),
+  "triggeredBy": zod.string().optional().describe('Name of the officer (or system) that triggered this run')
 })
 
 export const RunAutoAssignResponse = zod.object({
@@ -504,6 +505,34 @@ export const RunAutoAssignResponse = zod.object({
   "reason": zod.string()
 }))
 })
+
+
+/**
+ * @summary Get recent auto-assign run history
+ */
+export const getAutoAssignHistoryQueryLimitDefault = 20;
+
+export const GetAutoAssignHistoryQueryParams = zod.object({
+  "limit": zod.coerce.number().default(getAutoAssignHistoryQueryLimitDefault)
+})
+
+export const GetAutoAssignHistoryResponseItem = zod.object({
+  "id": zod.number(),
+  "triggeredBy": zod.string(),
+  "assignedCount": zod.number(),
+  "skippedCount": zod.number(),
+  "assignments": zod.array(zod.object({
+  "caseId": zod.number(),
+  "officer": zod.string(),
+  "ruleName": zod.string()
+})),
+  "skippedCases": zod.array(zod.object({
+  "caseId": zod.number(),
+  "reason": zod.string()
+})),
+  "createdAt": zod.string()
+})
+export const GetAutoAssignHistoryResponse = zod.array(GetAutoAssignHistoryResponseItem)
 
 
 /**

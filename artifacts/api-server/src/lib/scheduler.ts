@@ -9,7 +9,7 @@ export function startScheduler() {
     async () => {
       logger.info("Scheduler: starting daily auto-assign run");
       try {
-        const result = await runAutoAssign(logger);
+        const result = await runAutoAssign(logger, { triggeredBy: "scheduler" });
         logger.info(
           { assigned: result.assigned, skipped: result.skipped },
           "Scheduler: daily auto-assign complete"
