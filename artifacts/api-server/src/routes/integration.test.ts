@@ -78,6 +78,35 @@ describe("Integration — cases & analytics routes against real DB schema", () =
       expect(typeof res.body.updatedAt).toBe("string");
     });
 
+    it("populates layerScores.gps when GPS coordinates are supplied", async () => {
+      // This test is the canary for the layer_scores JSONB column.  If the
+      // column is renamed in the schema (or the ORM field key changes), the
+      // insert returns an empty object and this assertion fails — something
+      // `expect.any(Object)` alone cannot detect.
+      const res = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "GPS Layer Score Test User",
+          nidNumber: `${TEST_NID}_GPS`,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 50000,
+          gpsLat: 23.8103,
+          gpsLng: 90.4125,
+          gpsAccuracy: 35,
+        });
+
+      expect(res.status).toBe(201);
+
+      // layerScores must contain a populated `gps` key — not just `{}`.
+      const layerScores = res.body.layerScores as Record<string, unknown>;
+      expect(layerScores).toHaveProperty("gps");
+
+      const gps = layerScores.gps as Record<string, unknown>;
+      expect(["pass", "review", "fail"]).toContain(gps.status);
+      expect(typeof gps.score).toBe("number");
+      expect(gps).toHaveProperty("details");
+    });
+
     it("returns 400 when required fields are absent", async () => {
       const res = await request(app).post("/api/cases").send({});
       expect(res.status).toBe(400);
@@ -148,6 +177,36 @@ describe("Integration — cases & analytics routes against real DB schema", () =
         agentNotes: expect.any(Array),
         fallbacks: expect.any(Array),
       });
+    });
+
+    it("agentNotes contains entries with the expected shape", async () => {
+      // This test is the canary for the agent_notes JSONB column.  If the
+      // column is renamed (or the ORM field key changes), the route returns
+      // an empty array and this assertion fails — something
+      // `expect.any(Array)` alone cannot detect.
+      //
+      // createdCaseId was created with GPS data in beforeAll, so the
+      // GPS_VERIFIER agent always pushes at least one note.
+      const res = await request(app).get(`/api/cases/${createdCaseId}`);
+      expect(res.status).toBe(200);
+
+      const agentNotes = res.body.agentNotes as unknown[];
+      expect(agentNotes.length).toBeGreaterThan(0);
+
+      // Every entry must have the four mandatory fields with correct types.
+      for (const note of agentNotes as Record<string, unknown>[]) {
+        expect(typeof note.agent).toBe("string");
+        expect(typeof note.timestamp).toBe("string");
+        expect(typeof note.severity).toBe("string");
+        expect(typeof note.message).toBe("string");
+      }
+
+      // At least one note must come from the GPS_VERIFIER (case was created
+      // with GPS coordinates).
+      const gpsNote = (agentNotes as Record<string, unknown>[]).find(
+        (n) => n.agent === "GPS_VERIFIER",
+      );
+      expect(gpsNote).toBeDefined();
     });
 
     it("returns 404 for a very large non-existent id", async () => {
