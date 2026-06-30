@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { db, casesTable, appealsTable } from "@workspace/db";
 import { OFFICERS } from "../lib/officers";
 import { createNotification, createNotificationsForOfficers } from "../lib/notifier";
@@ -96,6 +96,10 @@ router.patch("/appeals/:id/review", async (req, res): Promise<void> => {
   const [existing] = await db.select().from(appealsTable).where(eq(appealsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Appeal not found" }); return; }
 
+  if (existing.status !== "pending") {
+    res.status(409).json({ error: `Appeal is already ${existing.status} and cannot be reviewed again` }); return;
+  }
+
   if (existing.appealingOfficer === reviewedBy) {
     res.status(403).json({ error: "An officer cannot review their own appeal" }); return;
   }
@@ -103,10 +107,12 @@ router.patch("/appeals/:id/review", async (req, res): Promise<void> => {
   const [row] = await db
     .update(appealsTable)
     .set({ status, reviewedBy, reviewNote: reviewNote || null })
-    .where(eq(appealsTable.id, id))
+    .where(and(eq(appealsTable.id, id), eq(appealsTable.status, "pending")))
     .returning();
 
-  if (!row) { res.status(404).json({ error: "Appeal not found" }); return; }
+  if (!row) {
+    res.status(409).json({ error: "Appeal is no longer pending and cannot be reviewed again" }); return;
+  }
 
   req.log.info({ appealId: id, status, reviewedBy }, "Appeal reviewed");
 
