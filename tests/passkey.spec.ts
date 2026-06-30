@@ -109,6 +109,50 @@ test.describe("Customer portal — passkey authentication", () => {
   });
 });
 
+test.describe("Customer portal — status page cold-start fallback", () => {
+  test("renders biometric button and reference-number fallback without prior registration", async ({
+    page,
+  }) => {
+    // Navigate directly to /portal/status without any prior registration.
+    // This simulates a fresh user arriving at the status page from a bookmark or
+    // a link — no startRegistration call has happened in this browser session.
+    await page.goto(`${PORTAL_BASE}/status`);
+
+    // Enable the virtual authenticator but intentionally do NOT seed any credentials.
+    // The authenticator is present so startAuthentication() does not abort due to
+    // missing WebAuthn support, but it has no matching credential to present.
+    await enableVirtualAuthenticator(page);
+
+    // The page must render the biometric button AND the reference-number input on
+    // arrival — it must not be blank or stuck in a loading spinner.
+    const biometricBtn = page.getByRole("button", { name: /fingerprint|face|passkey|biometric|check with/i });
+    await expect(biometricBtn).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByPlaceholder(/reference number/i)).toBeVisible();
+
+    // The "or enter reference number" separator must be visible so the fallback
+    // path is always accessible regardless of passkey availability.
+    await expect(page.getByText(/or enter reference number/i)).toBeVisible();
+
+    // Click the biometric button. With no credential in the virtual authenticator
+    // the browser raises NotAllowedError; BiometricCheckButton catches this and
+    // resets to idle (silent — no error banner, which is intentional UX for
+    // cancelled/no-credential cases). The critical invariant is that the page
+    // must NOT hang, crash, or navigate away.
+    await biometricBtn.click();
+
+    // Wait for the button to return to its idle label (not stuck on "Checking…").
+    // This confirms the failure was handled and the component recovered cleanly.
+    await expect(
+      page.getByRole("button", { name: /check with fingerprint|check with face|check with passkey/i })
+    ).toBeVisible({ timeout: 15_000 });
+
+    // The reference-number form must remain fully accessible so the user can
+    // look up their application without a passkey — this is the primary fallback.
+    await expect(page.getByPlaceholder(/reference number/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /track/i })).toBeVisible();
+  });
+});
+
 test.describe("Bank dashboard — officer passkey registration", () => {
   test("registers an officer passkey successfully", async ({ page }) => {
     await page.goto(`${DASHBOARD_BASE}/`);
