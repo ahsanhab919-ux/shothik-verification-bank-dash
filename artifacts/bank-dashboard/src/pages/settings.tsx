@@ -89,6 +89,9 @@ export default function SettingsPage() {
   const [revoking, setRevoking] = useState<number | null>(null);
 
   const currentOfficer = getCurrentOfficerName();
+  const [view, setView] = useState<"mine" | "all">(() =>
+    getCurrentOfficerName() ? "mine" : "all",
+  );
 
   const fetchCredentials = useCallback(async () => {
     setLoading(true);
@@ -120,6 +123,11 @@ export default function SettingsPage() {
   }
 
   const grouped = groupByOfficer(credentials, currentOfficer);
+  const showToggle = Boolean(currentOfficer) && credentials.length > 0;
+  const visibleGroups =
+    showToggle && view === "mine"
+      ? grouped.filter((g) => g.isCurrentOfficer)
+      : grouped;
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -137,6 +145,33 @@ export default function SettingsPage() {
           Refresh
         </Button>
       </div>
+
+      {showToggle && (
+        <div className="inline-flex items-center rounded-lg border border-border bg-muted/30 p-0.5 text-sm">
+          <button
+            type="button"
+            onClick={() => setView("mine")}
+            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+              view === "mine"
+                ? "bg-primary/20 text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            My keys
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("all")}
+            className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
+              view === "all"
+                ? "bg-primary/20 text-primary"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            All officers
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-3">
@@ -157,7 +192,20 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {grouped.map(({ officerName, credentials: creds, isCurrentOfficer }) => (
+      {!loading && credentials.length > 0 && visibleGroups.length === 0 && view === "mine" && (
+        <div className="text-sm text-muted-foreground py-8 text-center border border-dashed border-border rounded-lg">
+          You have no passkey credentials registered yet.{" "}
+          <button
+            type="button"
+            onClick={() => setView("all")}
+            className="text-primary hover:underline font-medium"
+          >
+            View all officers
+          </button>
+        </div>
+      )}
+
+      {visibleGroups.map(({ officerName, credentials: creds, isCurrentOfficer }) => (
         <div
           key={officerName}
           className={`rounded-xl border overflow-hidden ${

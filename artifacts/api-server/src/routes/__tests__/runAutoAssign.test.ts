@@ -10,11 +10,12 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockInsert, mockSelect, mockUpdate } = vi.hoisted(() => {
+const { mockInsert, mockSelect, mockUpdate, mockDelete } = vi.hoisted(() => {
   const mockInsert = vi.fn();
   const mockSelect = vi.fn();
   const mockUpdate = vi.fn();
-  return { mockInsert, mockSelect, mockUpdate };
+  const mockDelete = vi.fn();
+  return { mockInsert, mockSelect, mockUpdate, mockDelete };
 });
 
 vi.mock("@workspace/db", () => ({
@@ -22,6 +23,7 @@ vi.mock("@workspace/db", () => ({
     insert: mockInsert,
     select: mockSelect,
     update: mockUpdate,
+    delete: mockDelete,
   },
   casesTable: {
     id: "id",
@@ -42,6 +44,7 @@ vi.mock("drizzle-orm", () => ({
   asc: vi.fn((_col: unknown) => ({ op: "asc" })),
   desc: vi.fn((_col: unknown) => ({ op: "desc" })),
   isNull: vi.fn((_col: unknown) => ({ op: "isNull" })),
+  sql: vi.fn((..._args: unknown[]) => ({ op: "sql" })),
 }));
 
 vi.mock("../../lib/notifier.js", () => ({
@@ -63,6 +66,7 @@ vi.mock("@simplewebauthn/server", () => ({
   verifyAuthenticationResponse: vi.fn(),
 }));
 
+import { eq } from "drizzle-orm";
 import { runAutoAssign } from "../assignmentRules.js";
 
 // Officer names in the same order as OFFICERS constant in lib/officers.ts
@@ -97,6 +101,10 @@ function makeFluentSelect(rows: unknown[]) {
 
 function makeInsertVoid() {
   return { values: vi.fn().mockResolvedValue(undefined) };
+}
+
+function makeDeleteVoid() {
+  return { where: vi.fn().mockResolvedValue(undefined) };
 }
 
 function makeUpdateVoid() {
@@ -157,6 +165,7 @@ function setupDb(cases: unknown[], rules: unknown[]) {
     .mockReturnValueOnce(makeFluentSelect(rules));
   mockInsert.mockReturnValue(makeInsertVoid());
   mockUpdate.mockReturnValue(makeUpdateVoid());
+  mockDelete.mockReturnValue(makeDeleteVoid());
 }
 
 describe("runAutoAssign", () => {
@@ -563,6 +572,44 @@ describe("runAutoAssign", () => {
       await runAutoAssign();
 
       expect(mockUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Disabled-rule exclusion (#43) ─────────────────────────────────────────
+
+  describe("only enabled rules are loaded", () => {
+    // The mocked select cannot enforce a WHERE clause, so this asserts at the
+    // query-construction level: runAutoAssign must filter the rules query with
+    // eq(enabled, true). If that filter is ever dropped, disabled rules would
+    // silently start matching cases — this test fails first.
+    it("applies the enabled = true filter when loading rules", async () => {
+      setupDb([makeCase(1)], []);
+
+      await runAutoAssign();
+
+      // assignmentRulesTable.enabled is mocked as the string "enabled".
+      expect(vi.mocked(eq)).toHaveBeenCalledWith("enabled", true);
+    });
+  });
+
+  // ── Run history retention prune (#40) ─────────────────────────────────────
+
+  describe("run history retention", () => {
+    it("prunes old run rows after persisting a new run", async () => {
+      setupDb([makeCase(1)], [makeRule(1, "round_robin")]);
+
+      await runAutoAssign();
+
+      // persistAndReturn issues a single retention DELETE after the insert.
+      expect(mockDelete).toHaveBeenCalledTimes(1);
+    });
+
+    it("prunes even on the early-return no-cases path", async () => {
+      setupDb([], []);
+
+      await runAutoAssign();
+
+      expect(mockDelete).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -1212,4 +1212,114 @@ describe("Integration — cases & analytics routes against real DB schema", () =
       expect(latest.skippedCount).toBe(runRes.body.skipped);
     });
   });
+
+  // ── Disabled rules are excluded by the engine query (#43) ─────────────────
+
+  describe("auto-assign excludes rules with enabled=false (#43)", () => {
+    // Proves the `WHERE enabled = true` filter end-to-end against the real DB:
+    // a rule that WOULD match the case has no effect while disabled, and starts
+    // assigning only once enabled. A regression that drops the filter would let
+    // disabled rules silently route cases to the wrong officer.
+    const NID = `${TEST_NID}_DISABLED_RULE`;
+    const TARGET = "Officer Disabled Rule";
+    let ruleId: number;
+    let caseId: number;
+
+    beforeAll(async () => {
+      // Clear any leftover rules so only our disabled rule is in play.
+      const existing = await request(app).get("/api/assignment-rules");
+      for (const r of existing.body as { id: number }[]) {
+        await request(app).delete(`/api/assignment-rules/${r.id}`);
+      }
+
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Disabled Rule User",
+          nidNumber: NID,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 800000,
+        });
+      expect(caseRes.status).toBe(201);
+      caseId = caseRes.body.id as number;
+
+      const ruleRes = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_TEST_DISABLED_${Date.now()}`,
+          conditionType: "loan_amount_gte",
+          conditionValue: "100000",
+          targetOfficer: TARGET,
+          priority: 1,
+          enabled: false,
+        });
+      expect(ruleRes.status).toBe(201);
+      ruleId = ruleRes.body.id as number;
+    });
+
+    afterAll(async () => {
+      if (ruleId != null) await request(app).delete(`/api/assignment-rules/${ruleId}`);
+    });
+
+    it("does not assign via a disabled rule, then assigns once it is enabled", async () => {
+      // Disabled → excluded from the rules query → case stays unassigned.
+      const run1 = await request(app)
+        .post("/api/cases/auto-assign")
+        .send({ triggeredBy: "int-test-43-disabled" });
+      expect(run1.status).toBe(200);
+
+      const get1 = await request(app).get(`/api/cases/${caseId}`);
+      expect(get1.status).toBe(200);
+      expect(get1.body.assignedOfficer).toBeNull();
+
+      // Enable the rule → it now matches → case is assigned to its target.
+      const patch = await request(app)
+        .patch(`/api/assignment-rules/${ruleId}`)
+        .send({ enabled: true });
+      expect(patch.status).toBe(200);
+
+      const run2 = await request(app)
+        .post("/api/cases/auto-assign")
+        .send({ triggeredBy: "int-test-43-enabled" });
+      expect(run2.status).toBe(200);
+
+      const get2 = await request(app).get(`/api/cases/${caseId}`);
+      expect(get2.status).toBe(200);
+      expect(get2.body.assignedOfficer).toBe(TARGET);
+    });
+  });
+
+  // ── Run history retention (#40) ───────────────────────────────────────────
+
+  describe("auto-assign run history retention (#40)", () => {
+    // The prune runs on every insert, so after N+k runs only the newest N rows
+    // survive. Uses a tiny retention window via env so the test stays fast.
+    const original = process.env.AUTO_ASSIGN_RUN_RETENTION;
+
+    beforeAll(() => {
+      process.env.AUTO_ASSIGN_RUN_RETENTION = "3";
+    });
+
+    afterAll(() => {
+      if (original === undefined) delete process.env.AUTO_ASSIGN_RUN_RETENTION;
+      else process.env.AUTO_ASSIGN_RUN_RETENTION = original;
+    });
+
+    it("keeps only the newest N runs in the table", async () => {
+      for (let i = 0; i < 6; i++) {
+        const r = await request(app)
+          .post("/api/cases/auto-assign")
+          .send({ triggeredBy: `ret-${i}` });
+        expect(r.status).toBe(200);
+      }
+
+      const hist = await request(app).get("/api/cases/auto-assign/history?limit=100");
+      expect(hist.status).toBe(200);
+
+      const triggers = (hist.body as { triggeredBy: string }[]).map((r) => r.triggeredBy);
+      expect(triggers).toHaveLength(3);
+      // The newest 3 inserts (by id) survive; the oldest 3 are pruned.
+      expect([...triggers].sort()).toEqual(["ret-3", "ret-4", "ret-5"]);
+    });
+  });
 });

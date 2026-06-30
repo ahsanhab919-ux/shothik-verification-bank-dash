@@ -9,3 +9,4 @@
 - [geoip-lite esbuild external](geoip-lite-esbuild.md) — must be in esbuild external list; reads binary .dat files via path traversal that breaks when bundled.
 - [Passkey revoke invalidates all sessions](passkey-revoke-session-invalidation.md) — deleting any officer credential kills every session for that officer; E2E prune loops must re-auth after each delete and keep the authenticator's own credential.
 - [Concurrency test claims](concurrency-test-claims.md) — a Promise.all two-request test can't prove a specific DB lock (requests serialize → app pre-check fires); scope it to "single winner / no override", don't overclaim.
+- [Auto-assign run retention](auto-assign-run-retention.md) — autoAssignRuns capped on every insert via persistAndReturn; AUTO_ASSIGN_RUN_RETENTION default 500; createdAt DESC, id DESC tiebreak is required for deterministic prune.

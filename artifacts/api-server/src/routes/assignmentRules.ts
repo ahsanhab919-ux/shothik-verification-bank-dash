@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, asc, desc, isNull } from "drizzle-orm";
+import { eq, asc, desc, isNull, sql } from "drizzle-orm";
 import { db, casesTable, assignmentRulesTable, autoAssignRunsTable } from "@workspace/db";
 import { OFFICERS } from "../lib/officers";
 
@@ -187,6 +187,23 @@ router.delete("/assignment-rules/:id", async (req, res): Promise<void> => {
   res.status(204).end();
 });
 
+const DEFAULT_RUN_HISTORY_RETENTION = 500;
+
+/**
+ * Maximum number of auto_assign_runs rows to keep. Configurable via the
+ * AUTO_ASSIGN_RUN_RETENTION env var (positive integer); read at call time so
+ * the value can be adjusted in tests. Without retention, the nightly scheduler
+ * plus manual runs would grow this audit table without bound.
+ */
+function getRunHistoryRetention(): number {
+  const raw = process.env.AUTO_ASSIGN_RUN_RETENTION;
+  if (raw) {
+    const n = parseInt(raw, 10);
+    if (Number.isFinite(n) && n > 0) return n;
+  }
+  return DEFAULT_RUN_HISTORY_RETENTION;
+}
+
 export async function runAutoAssign(
   log?: { info: (obj: object, msg: string) => void },
   options?: { enableFallback?: boolean; triggeredBy?: string }
@@ -225,6 +242,18 @@ export async function runAutoAssign(
       assignments: result.assignments,
       skippedCases: result.skippedCases,
     });
+
+    // Retention: keep only the newest N rows so the audit table cannot grow
+    // without bound from the nightly scheduler. id DESC is the tiebreaker so
+    // rows inserted with identical timestamps prune deterministically.
+    const retention = getRunHistoryRetention();
+    await db.delete(autoAssignRunsTable).where(
+      sql`${autoAssignRunsTable.id} NOT IN (
+        SELECT id FROM ${autoAssignRunsTable}
+        ORDER BY ${autoAssignRunsTable.createdAt} DESC, id DESC
+        LIMIT ${retention}
+      )`
+    );
     log?.info(
       { assigned: result.assigned, skipped: result.skipped, skippedCaseIds: result.skippedCases.map((s) => s.caseId) },
       "Auto-assign run complete"
