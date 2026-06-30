@@ -8,3 +8,4 @@
 - [Remote Verification Enhancements](remote-verification-enhancements.md) — prioritised roadmap for improving remote address verification: reverse geocoding, PORICHOY NID API, WiFi connection anchor, utility bill OCR, object storage for photos, video liveness.
 - [geoip-lite esbuild external](geoip-lite-esbuild.md) — must be in esbuild external list; reads binary .dat files via path traversal that breaks when bundled.
 - [Passkey revoke invalidates all sessions](passkey-revoke-session-invalidation.md) — deleting any officer credential kills every session for that officer; E2E prune loops must re-auth after each delete and keep the authenticator's own credential.
+- [Concurrency test claims](concurrency-test-claims.md) — a Promise.all two-request test can't prove a specific DB lock (requests serialize → app pre-check fires); scope it to "single winner / no override", don't overclaim.

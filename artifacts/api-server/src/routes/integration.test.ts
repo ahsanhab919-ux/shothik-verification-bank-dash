@@ -551,6 +551,191 @@ describe("Integration — cases & analytics routes against real DB schema", () =
     });
   });
 
+  // ── Appeals case-status guard (#52) ───────────────────────────────────────
+
+  describe("POST /api/cases/:id/appeals — case must be rejected before an appeal", () => {
+    // An appeal challenges a *rejected* loan decision.  The route guards this by
+    // requiring the case to be in "rejected" status; appealing a case that is
+    // still "pending" or already "approved" is meaningless and must be refused.
+    // These tests lock in that guard so a refactor that relaxes the status check
+    // (or queries the wrong column) surfaces as a failure here instead of
+    // silently letting invalid appeals into the database.
+    const APPEALING_OFFICER = "Officer Sierra";
+
+    async function createCaseWithStatus(status: "pending" | "approved", nidSuffix: string): Promise<number> {
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: `Status Guard Test User ${nidSuffix}`,
+          nidNumber: `${TEST_NID}_${nidSuffix}`,
+          claimedAddress: "Khulna, Bangladesh",
+          loanAmount: 18000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(
+          `case-status guard setup: POST /api/cases failed — ${caseRes.status}: ${JSON.stringify(caseRes.body)}`,
+        );
+      }
+      const id = caseRes.body.id as number;
+
+      // A freshly created case is "pending"; only patch when we need "approved".
+      if (status === "approved") {
+        const patchRes = await request(app)
+          .patch(`/api/cases/${id}`)
+          .send({ status: "approved" });
+        if (patchRes.status !== 200) {
+          throw new Error(
+            `case-status guard setup: PATCH status approved failed — ${patchRes.status}: ${JSON.stringify(patchRes.body)}`,
+          );
+        }
+      }
+      return id;
+    }
+
+    it("returns 400 when appealing a case that is still pending", async () => {
+      const caseId = await createCaseWithStatus("pending", "APPEALPENDING");
+      const res = await request(app)
+        .post(`/api/cases/${caseId}/appeals`)
+        .send({
+          appealingOfficer: APPEALING_OFFICER,
+          reason: "Trying to appeal before the case is even decided.",
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+      expect(res.body.error as string).toMatch(/rejected/i);
+
+      // The guard must not have created an appeal row.
+      const listRes = await request(app).get(`/api/cases/${caseId}/appeals`);
+      expect(listRes.status).toBe(200);
+      expect(Array.isArray(listRes.body)).toBe(true);
+      expect(listRes.body).toHaveLength(0);
+    });
+
+    it("returns 400 when appealing a case that is already approved", async () => {
+      const caseId = await createCaseWithStatus("approved", "APPEALAPPROVED");
+      const res = await request(app)
+        .post(`/api/cases/${caseId}/appeals`)
+        .send({
+          appealingOfficer: APPEALING_OFFICER,
+          reason: "Trying to appeal a case that was approved, not rejected.",
+        });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+      expect(res.body.error as string).toMatch(/rejected/i);
+
+      const listRes = await request(app).get(`/api/cases/${caseId}/appeals`);
+      expect(listRes.status).toBe(200);
+      expect(listRes.body).toHaveLength(0);
+    });
+  });
+
+  // ── Appeals concurrent-review optimistic lock (#53) ───────────────────────
+
+  describe("PATCH /api/appeals/:id/review — concurrent reviews resolve to a single winner", () => {
+    // The review route has two layers of protection against a double-review:
+    // an application-level status check AND a DB-level optimistic lock
+    // (UPDATE ... WHERE status = 'pending').  Either one can produce the 409,
+    // and which one fires for a near-simultaneous pair depends on timing
+    // (whether the second request's pre-check runs before the first commits).
+    // This test does NOT try to isolate the optimistic lock specifically — it
+    // verifies the user-facing guarantee that matters: two reviewers submitting
+    // at the same instant resolve to exactly one winner (200) and one rejection
+    // (409), the persisted decision matches the winner, and the loser's write is
+    // discarded rather than silently overriding it.  If BOTH guards were removed
+    // the pair would both return 200 and this test would fail.
+    let appealId: number;
+    const REVIEWER_ONE = "Officer Tango";
+    const REVIEWER_TWO = "Officer Uniform";
+
+    beforeAll(async () => {
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Concurrent Review Test User",
+          nidNumber: `${TEST_NID}_CONCURRENT`,
+          claimedAddress: "Barisal, Bangladesh",
+          loanAmount: 32000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(
+          `concurrent-review setup: POST /api/cases failed — ${caseRes.status}: ${JSON.stringify(caseRes.body)}`,
+        );
+      }
+      const concurrentCaseId = caseRes.body.id as number;
+
+      const rejectRes = await request(app)
+        .patch(`/api/cases/${concurrentCaseId}`)
+        .send({ status: "rejected" });
+      if (rejectRes.status !== 200) {
+        throw new Error(
+          `concurrent-review setup: PATCH status rejected failed — ${rejectRes.status}: ${JSON.stringify(rejectRes.body)}`,
+        );
+      }
+
+      const appealRes = await request(app)
+        .post(`/api/cases/${concurrentCaseId}/appeals`)
+        .send({
+          appealingOfficer: "Officer Victor",
+          reason: "Verification evidence was incomplete when the case was rejected.",
+        });
+      if (appealRes.status !== 201) {
+        throw new Error(
+          `concurrent-review setup: POST appeal failed — ${appealRes.status}: ${JSON.stringify(appealRes.body)}`,
+        );
+      }
+      appealId = appealRes.body.id as number;
+    });
+
+    it("fires two simultaneous reviews and exactly one succeeds while the other gets 409", async () => {
+      // Two different officers (neither is the appealing officer, so the
+      // self-review guard is not what stops the loser) submit opposite decisions
+      // at the same time.
+      const [resA, resB] = await Promise.all([
+        request(app)
+          .patch(`/api/appeals/${appealId}/review`)
+          .send({ status: "upheld", reviewedBy: REVIEWER_ONE, reviewNote: "Upholding the appeal." }),
+        request(app)
+          .patch(`/api/appeals/${appealId}/review`)
+          .send({ status: "dismissed", reviewedBy: REVIEWER_TWO, reviewNote: "Dismissing the appeal." }),
+      ]);
+
+      const statuses = [resA.status, resB.status].sort();
+      expect(statuses).toEqual([200, 409]);
+
+      const winner = resA.status === 200 ? resA : resB;
+      const loser = resA.status === 200 ? resB : resA;
+
+      expect(loser.body).toMatchObject({ error: expect.any(String) });
+      expect(loser.body.error as string).toMatch(/already|no longer|pending/i);
+
+      // The persisted appeal must reflect the winner's decision exactly, proving
+      // the loser's write was discarded rather than partially applied.
+      const winnerReviewedBy = winner.body.reviewedBy as string;
+      const winnerStatus = winner.body.status as string;
+      expect(["upheld", "dismissed"]).toContain(winnerStatus);
+      expect([REVIEWER_ONE, REVIEWER_TWO]).toContain(winnerReviewedBy);
+
+      // Confirm the stored row matches the winner by listing the case's appeals.
+      const caseId = winner.body.caseId as number;
+      const listRes = await request(app).get(`/api/cases/${caseId}/appeals`);
+      expect(listRes.status).toBe(200);
+      const stored = (listRes.body as Array<{ id: number; status: string; reviewedBy: string | null }>).find(
+        (a) => a.id === appealId,
+      );
+      expect(stored).toBeDefined();
+      expect(stored?.status).toBe(winnerStatus);
+      expect(stored?.reviewedBy).toBe(winnerReviewedBy);
+
+      // A subsequent review attempt must also be refused — the appeal is settled.
+      const followUp = await request(app)
+        .patch(`/api/appeals/${appealId}/review`)
+        .send({ status: "upheld", reviewedBy: "Officer Whiskey", reviewNote: "Late attempt." });
+      expect(followUp.status).toBe(409);
+    });
+  });
+
   // ── layerScores JSONB key canary (#32) ────────────────────────────────────
 
   describe("PATCH /api/cases/:id + GET /api/cases/:id — layerScores JSONB key canary", () => {
