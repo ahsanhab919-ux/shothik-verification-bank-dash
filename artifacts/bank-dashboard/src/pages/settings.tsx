@@ -216,10 +216,23 @@ export default function SettingsPage() {
                         <ShieldOff className="h-5 w-5 text-red-400" />
                         Revoke passkey?
                       </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This will permanently remove <strong>{officerName}</strong>&apos;s passkey
-                        credential registered on {formatDate(cred.createdAt)}. They will be
-                        prompted to register a new passkey on their next login attempt.
+                      <AlertDialogDescription asChild>
+                        <div className="space-y-2">
+                          <p>
+                            This will permanently remove <strong>{officerName}</strong>&apos;s passkey
+                            credential registered on {formatDate(cred.createdAt)}.
+                          </p>
+                          {creds.length === 1 ? (
+                            <p className="text-amber-400 font-medium">
+                              ⚠ This is {isCurrentOfficer ? "your" : `${officerName}'s`} only passkey.
+                              Revoking it will lock {isCurrentOfficer ? "you" : "them"} out until a new passkey is registered using the enrollment secret.
+                            </p>
+                          ) : (
+                            <p>
+                              They will still have {creds.length - 1} other passkey{creds.length - 1 !== 1 ? "s" : ""} registered.
+                            </p>
+                          )}
+                        </div>
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>

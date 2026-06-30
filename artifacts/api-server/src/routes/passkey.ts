@@ -344,6 +344,18 @@ router.delete("/auth/passkey/credentials/:id", async (req, res): Promise<void> =
     return;
   }
 
+  const officerCreds = await db
+    .select()
+    .from(passkeyCredentialsTable)
+    .where(eq(passkeyCredentialsTable.officerName, cred.officerName!));
+
+  if (officerCreds.length <= 1) {
+    res.status(409).json({
+      error: "Cannot revoke the last passkey for this officer. They would be permanently locked out.",
+    });
+    return;
+  }
+
   await db.delete(passkeyCredentialsTable).where(eq(passkeyCredentialsTable.id, id));
 
   req.log.info(

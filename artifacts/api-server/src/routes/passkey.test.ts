@@ -526,6 +526,28 @@ describe("DELETE /api/auth/passkey/credentials/:id", () => {
     expect(res.status).toBe(404);
   });
 
+  it("returns 409 when revoking the officer's last credential", async () => {
+    mockSelect
+      .mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]))
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 7, credentialId: "officer-only-cred", credentialType: "officer", officerName: "bob", createdAt: new Date() },
+        ])
+      )
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 7, credentialId: "officer-only-cred", credentialType: "officer", officerName: "bob", createdAt: new Date() },
+        ])
+      );
+
+    const res = await request(app)
+      .delete("/api/auth/passkey/credentials/7")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/last passkey|locked out/i);
+  });
+
   it("returns 200 and deletes the credential on success", async () => {
     const deletedWhere = vi.fn().mockResolvedValue(undefined);
     mockDelete.mockReturnValue({ where: deletedWhere });
@@ -535,6 +557,12 @@ describe("DELETE /api/auth/passkey/credentials/:id", () => {
       .mockReturnValueOnce(
         makeSessionSelectReturning([
           { id: 3, credentialId: "officer-cred", credentialType: "officer", officerName: "bob", createdAt: new Date() },
+        ])
+      )
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 3, credentialId: "officer-cred", credentialType: "officer", officerName: "bob", createdAt: new Date() },
+          { id: 4, credentialId: "officer-cred-2", credentialType: "officer", officerName: "bob", createdAt: new Date() },
         ])
       );
 
