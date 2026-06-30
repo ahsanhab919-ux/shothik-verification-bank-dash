@@ -175,6 +175,86 @@ describe("Integration — cases & analytics routes against real DB schema", () =
     });
   });
 
+  // ── Appeals self-review guard ─────────────────────────────────────────────
+
+  describe("PATCH /api/appeals/:id/review — self-review block", () => {
+    let appealId: number;
+    const APPEALING_OFFICER = "Officer Alpha";
+    const REVIEWING_OFFICER = "Officer Beta";
+
+    beforeAll(async () => {
+      // Create a fresh case for this suite.
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Self-Review Test User",
+          nidNumber: `${TEST_NID}_SELFREVIEW`,
+          claimedAddress: "Sylhet, Bangladesh",
+          loanAmount: 20000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(
+          `self-review setup: POST /api/cases failed — ${caseRes.status}: ${JSON.stringify(caseRes.body)}`,
+        );
+      }
+      const appealCaseId = caseRes.body.id as number;
+
+      // Move case to rejected so an appeal can be submitted.
+      const rejectRes = await request(app)
+        .patch(`/api/cases/${appealCaseId}`)
+        .send({ status: "rejected" });
+      if (rejectRes.status !== 200) {
+        throw new Error(
+          `self-review setup: PATCH status rejected failed — ${rejectRes.status}: ${JSON.stringify(rejectRes.body)}`,
+        );
+      }
+
+      // Submit an appeal as APPEALING_OFFICER.
+      const appealRes = await request(app)
+        .post(`/api/cases/${appealCaseId}/appeals`)
+        .send({
+          appealingOfficer: APPEALING_OFFICER,
+          reason: "The rejection was based on incomplete information.",
+        });
+      if (appealRes.status !== 201) {
+        throw new Error(
+          `self-review setup: POST appeal failed — ${appealRes.status}: ${JSON.stringify(appealRes.body)}`,
+        );
+      }
+      appealId = appealRes.body.id as number;
+    });
+
+    it("returns 403 when reviewedBy matches the appealingOfficer", async () => {
+      const res = await request(app)
+        .patch(`/api/appeals/${appealId}/review`)
+        .send({
+          status: "upheld",
+          reviewedBy: APPEALING_OFFICER,
+          reviewNote: "Trying to approve my own appeal.",
+        });
+
+      expect(res.status).toBe(403);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+    });
+
+    it("returns 200 when a different officer reviews the appeal", async () => {
+      const res = await request(app)
+        .patch(`/api/appeals/${appealId}/review`)
+        .send({
+          status: "upheld",
+          reviewedBy: REVIEWING_OFFICER,
+          reviewNote: "Legitimate review by a different officer.",
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject({
+        id: appealId,
+        status: "upheld",
+        reviewedBy: REVIEWING_OFFICER,
+      });
+    });
+  });
+
   // ── GET /api/analytics ───────────────────────────────────────────────────
 
   describe("GET /api/analytics", () => {

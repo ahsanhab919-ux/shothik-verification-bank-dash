@@ -116,14 +116,17 @@ function buildCreateTableSql(table: PgTable, schemaName: string): string {
 // not exercised by these tests.
 //
 // Routes covered:
-//   POST /api/cases       → casesTable
-//   GET  /api/cases       → casesTable
-//   GET  /api/cases/:id   → casesTable
-//   PATCH /api/cases/:id  → casesTable + notificationsTable (fire-and-forget)
-//   GET  /api/analytics   → casesTable (raw SQL)
+//   POST /api/cases                    → casesTable
+//   GET  /api/cases                    → casesTable
+//   GET  /api/cases/:id                → casesTable
+//   PATCH /api/cases/:id               → casesTable + notificationsTable (fire-and-forget)
+//   GET  /api/analytics                → casesTable (raw SQL)
+//   POST /api/cases/:id/appeals        → appealsTable + notificationsTable (fire-and-forget)
+//   PATCH /api/appeals/:id/review      → appealsTable + notificationsTable (fire-and-forget)
 const TABLES: PgTable[] = [
   schema.casesTable,
   schema.notificationsTable,
+  schema.appealsTable,
 ];
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────
