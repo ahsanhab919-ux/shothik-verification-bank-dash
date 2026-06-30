@@ -641,6 +641,52 @@ describe("POST /api/assignment-rules", () => {
     });
     expect(typeof res.body.createdAt).toBe("string");
   });
+
+  it("returns 400 when a loan_amount rule has a non-numeric conditionValue", async () => {
+    const res = await request(app).post("/api/assignment-rules").send({
+      name: "Bad threshold",
+      conditionType: "loan_amount_gte",
+      conditionValue: "lots",
+      targetOfficer: "officer_a",
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/conditionValue/i);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when a risk_tier rule has an unknown tier", async () => {
+    const res = await request(app).post("/api/assignment-rules").send({
+      name: "Bad tier",
+      conditionType: "risk_tier",
+      conditionValue: "extreme",
+      targetOfficer: "officer_a",
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/risk_tier/i);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 when a catch_all rule has no targetOfficer", async () => {
+    const res = await request(app).post("/api/assignment-rules").send({
+      name: "No target",
+      conditionType: "catch_all",
+    });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/targetOfficer/i);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 201 for a round_robin rule with no conditionValue or targetOfficer", async () => {
+    mockInsert.mockReturnValue(
+      makeInsertReturning({ ...SAMPLE_RULE, conditionType: "round_robin", conditionValue: null, targetOfficer: null }),
+    );
+    const res = await request(app).post("/api/assignment-rules").send({
+      name: "Spread evenly",
+      conditionType: "round_robin",
+    });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ conditionType: "round_robin" });
+  });
 });
 
 describe("DELETE /api/assignment-rules/:id", () => {

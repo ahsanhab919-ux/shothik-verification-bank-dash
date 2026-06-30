@@ -90,6 +90,56 @@ function validateRuleUpdate(body: unknown): { data: Partial<{
   return { data };
 }
 
+const VALID_RISK_TIERS = Object.keys(RISK_TIER_RANGES);
+
+// Condition types whose match always routes to a single named officer. Without a
+// targetOfficer the engine silently `continue`s past the matched rule, so the
+// case ends up skipped — a confusing, invisible failure. round_robin is the only
+// type that distributes across all officers and needs no targetOfficer.
+const TYPES_REQUIRING_OFFICER: ConditionType[] = [
+  "loan_amount_gte",
+  "loan_amount_lte",
+  "risk_tier",
+  "catch_all",
+];
+
+/**
+ * Validate the *semantics* of a complete rule (after any create/update merge).
+ * The engine reads conditionValue/targetOfficer per conditionType; a rule that
+ * is structurally valid but semantically wrong (non-numeric loan threshold,
+ * misspelled risk tier, missing target officer) matches nothing or routes to a
+ * phantom officer and silently breaks loan routing. Reject those at write time.
+ * Returns an error string, or null when the rule is sound.
+ */
+function validateRuleSemantics(rule: {
+  conditionType: ConditionType;
+  conditionValue?: string | null;
+  targetOfficer?: string | null;
+}): string | null {
+  const { conditionType, conditionValue, targetOfficer } = rule;
+
+  if (conditionType === "loan_amount_gte" || conditionType === "loan_amount_lte") {
+    const v = conditionValue?.trim() ?? "";
+    if (!/^\d+$/.test(v)) {
+      return `${conditionType} requires conditionValue to be a non-negative whole number`;
+    }
+  }
+
+  if (conditionType === "risk_tier") {
+    if (!conditionValue || !VALID_RISK_TIERS.includes(conditionValue)) {
+      return `risk_tier requires conditionValue to be one of: ${VALID_RISK_TIERS.join(", ")}`;
+    }
+  }
+
+  if (TYPES_REQUIRING_OFFICER.includes(conditionType)) {
+    if (!targetOfficer || targetOfficer.trim() === "") {
+      return `${conditionType} requires a targetOfficer`;
+    }
+  }
+
+  return null;
+}
+
 function serializeRule(row: typeof assignmentRulesTable.$inferSelect) {
   return {
     id: row.id,
@@ -115,6 +165,12 @@ router.post("/assignment-rules", async (req, res): Promise<void> => {
   const result = validateRuleInput(req.body);
   if ("error" in result) {
     res.status(400).json({ error: result.error });
+    return;
+  }
+
+  const semanticError = validateRuleSemantics(result.data);
+  if (semanticError) {
+    res.status(400).json({ error: semanticError });
     return;
   }
 
@@ -150,6 +206,35 @@ router.patch("/assignment-rules/:id", async (req, res): Promise<void> => {
 
   if (Object.keys(updates).length === 0) {
     res.status(400).json({ error: "No fields to update" });
+    return;
+  }
+
+  // Load the current rule so the partial update can be validated against the
+  // merged result — e.g. changing only the conditionType must still satisfy the
+  // value/officer requirements of the new type.
+  const [existing] = await db
+    .select()
+    .from(assignmentRulesTable)
+    .where(eq(assignmentRulesTable.id, id));
+
+  if (!existing) {
+    res.status(404).json({ error: "Rule not found" });
+    return;
+  }
+
+  const semanticError = validateRuleSemantics({
+    conditionType: (("conditionType" in updates
+      ? updates.conditionType
+      : existing.conditionType) as ConditionType),
+    conditionValue: "conditionValue" in updates
+      ? (updates.conditionValue as string | null)
+      : existing.conditionValue,
+    targetOfficer: "targetOfficer" in updates
+      ? (updates.targetOfficer as string | null)
+      : existing.targetOfficer,
+  });
+  if (semanticError) {
+    res.status(400).json({ error: semanticError });
     return;
   }
 

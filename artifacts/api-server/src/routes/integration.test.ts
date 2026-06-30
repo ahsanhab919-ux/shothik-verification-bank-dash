@@ -1322,4 +1322,87 @@ describe("Integration — cases & analytics routes against real DB schema", () =
       expect([...triggers].sort()).toEqual(["ret-3", "ret-4", "ret-5"]);
     });
   });
+
+  // ── Rule semantic validation guards loan routing ──────────────────────────
+
+  describe("assignment-rule semantic validation", () => {
+    // A structurally-valid but semantically-broken rule (non-numeric loan
+    // threshold, unknown risk tier, missing target officer) silently matches
+    // nothing or routes to a phantom officer. These must be rejected at write
+    // time, including when a PATCH changes the condition type of an existing rule.
+    const created: number[] = [];
+
+    afterAll(async () => {
+      for (const id of created) {
+        await request(app).delete(`/api/assignment-rules/${id}`);
+      }
+    });
+
+    it("rejects a loan_amount rule with a non-numeric threshold", async () => {
+      const res = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_BAD_THRESHOLD_${Date.now()}`,
+          conditionType: "loan_amount_gte",
+          conditionValue: "a lot",
+          targetOfficer: "Officer India",
+        });
+      expect(res.status).toBe(400);
+      if (res.body.id != null) created.push(res.body.id as number);
+    });
+
+    it("rejects a risk_tier rule with an unknown tier", async () => {
+      const res = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_BAD_TIER_${Date.now()}`,
+          conditionType: "risk_tier",
+          conditionValue: "extreme",
+          targetOfficer: "Officer India",
+        });
+      expect(res.status).toBe(400);
+      if (res.body.id != null) created.push(res.body.id as number);
+    });
+
+    it("rejects a catch_all rule with no targetOfficer", async () => {
+      const res = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_NO_TARGET_${Date.now()}`,
+          conditionType: "catch_all",
+        });
+      expect(res.status).toBe(400);
+      if (res.body.id != null) created.push(res.body.id as number);
+    });
+
+    it("rejects a PATCH that turns a round_robin rule into catch_all without a targetOfficer", async () => {
+      // round_robin needs no officer, so the original rule is valid.
+      const create = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_RR_TO_CATCHALL_${Date.now()}`,
+          conditionType: "round_robin",
+          priority: 50,
+          enabled: false,
+        });
+      expect(create.status).toBe(201);
+      const id = create.body.id as number;
+      created.push(id);
+
+      // Switching to catch_all (which routes to a single officer) without
+      // supplying one must be rejected against the merged rule state.
+      const patch = await request(app)
+        .patch(`/api/assignment-rules/${id}`)
+        .send({ conditionType: "catch_all" });
+      expect(patch.status).toBe(400);
+      expect(patch.body.error).toMatch(/targetOfficer/i);
+
+      // Supplying the officer alongside the type change is accepted.
+      const patchOk = await request(app)
+        .patch(`/api/assignment-rules/${id}`)
+        .send({ conditionType: "catch_all", targetOfficer: "Officer India" });
+      expect(patchOk.status).toBe(200);
+      expect(patchOk.body.conditionType).toBe("catch_all");
+    });
+  });
 });
