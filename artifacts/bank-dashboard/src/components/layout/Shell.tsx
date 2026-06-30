@@ -23,11 +23,21 @@ const NAV_ITEMS = [
   { title: "AI Swarm", href: "/agents", icon: Cpu },
 ];
 
-interface AppSidebarProps {
-  onLogout?: () => void;
+function officerInitials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join("");
 }
 
-export function AppSidebar({ onLogout }: AppSidebarProps) {
+interface AppSidebarProps {
+  onLogout?: () => void;
+  officerName?: string;
+}
+
+export function AppSidebar({ onLogout, officerName }: AppSidebarProps) {
   const [location] = useLocation();
 
   return (
@@ -61,6 +71,17 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="border-t border-border/50 py-4">
+        {officerName && (
+          <div className="flex items-center gap-3 px-3 py-2 mb-1">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary text-[11px] font-bold select-none">
+              {officerInitials(officerName)}
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs font-medium truncate">{officerName}</p>
+              <p className="text-[10px] text-muted-foreground">Officer</p>
+            </div>
+          </div>
+        )}
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton asChild isActive={location === "/settings"} tooltip="Settings">
@@ -85,12 +106,13 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
 interface ShellProps {
   children: React.ReactNode;
   onLogout?: () => void;
+  officerName?: string;
 }
 
-export function Shell({ children, onLogout }: ShellProps) {
+export function Shell({ children, onLogout, officerName }: ShellProps) {
   return (
     <SidebarProvider>
-      <AppSidebar onLogout={onLogout} />
+      <AppSidebar onLogout={onLogout} officerName={officerName} />
       <div className="flex w-full flex-col min-h-screen bg-background">
         <header className="flex h-14 items-center gap-4 border-b border-border/50 bg-card/50 px-6 backdrop-blur supports-[backdrop-filter]:bg-background/60">
           <SidebarTrigger />

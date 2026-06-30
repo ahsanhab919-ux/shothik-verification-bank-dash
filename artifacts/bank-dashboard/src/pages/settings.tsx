@@ -15,9 +15,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const OFFICER_NAME_KEY = "shothik_officer_name";
 
 function getSessionToken(): string {
   return localStorage.getItem("shothik_session_token") ?? "";
+}
+
+function getCurrentOfficerName(): string {
+  return localStorage.getItem(OFFICER_NAME_KEY) ?? "";
 }
 
 interface OfficerCredential {
@@ -30,6 +35,7 @@ interface OfficerCredential {
 interface GroupedCredentials {
   officerName: string;
   credentials: OfficerCredential[];
+  isCurrentOfficer: boolean;
 }
 
 async function apiFetch(path: string, options?: RequestInit) {
@@ -49,7 +55,7 @@ async function apiFetch(path: string, options?: RequestInit) {
   return res.json();
 }
 
-function groupByOfficer(credentials: OfficerCredential[]): GroupedCredentials[] {
+function groupByOfficer(credentials: OfficerCredential[], currentOfficer: string): GroupedCredentials[] {
   const map = new Map<string, OfficerCredential[]>();
   for (const cred of credentials) {
     const name = cred.officerName ?? "(unknown)";
@@ -57,8 +63,16 @@ function groupByOfficer(credentials: OfficerCredential[]): GroupedCredentials[] 
     map.get(name)!.push(cred);
   }
   return Array.from(map.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([officerName, creds]) => ({ officerName, credentials: creds }));
+    .map(([officerName, creds]) => ({
+      officerName,
+      credentials: creds,
+      isCurrentOfficer: currentOfficer !== "" && officerName === currentOfficer,
+    }))
+    .sort((a, b) => {
+      if (a.isCurrentOfficer) return -1;
+      if (b.isCurrentOfficer) return 1;
+      return a.officerName.localeCompare(b.officerName);
+    });
 }
 
 function formatDate(iso: string) {
@@ -73,6 +87,8 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [revoking, setRevoking] = useState<number | null>(null);
+
+  const currentOfficer = getCurrentOfficerName();
 
   const fetchCredentials = useCallback(async () => {
     setLoading(true);
@@ -103,7 +119,7 @@ export default function SettingsPage() {
     }
   }
 
-  const grouped = groupByOfficer(credentials);
+  const grouped = groupByOfficer(credentials, currentOfficer);
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -111,7 +127,9 @@ export default function SettingsPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Manage registered passkey credentials for all officers.
+            {currentOfficer
+              ? <>Signed in as <span className="font-medium text-foreground">{currentOfficer}</span>. Manage passkey credentials for all officers.</>
+              : "Manage registered passkey credentials for all officers."}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={fetchCredentials} disabled={loading}>
@@ -139,11 +157,29 @@ export default function SettingsPage() {
         </div>
       )}
 
-      {grouped.map(({ officerName, credentials: creds }) => (
-        <div key={officerName} className="rounded-xl border border-border bg-card overflow-hidden">
-          <div className="px-5 py-3 border-b border-border/50 bg-muted/30 flex items-center justify-between">
-            <span className="text-sm font-semibold">{officerName}</span>
-            <Badge variant="secondary" className="text-xs">
+      {grouped.map(({ officerName, credentials: creds, isCurrentOfficer }) => (
+        <div
+          key={officerName}
+          className={`rounded-xl border overflow-hidden ${
+            isCurrentOfficer
+              ? "border-primary/50 ring-1 ring-primary/20 bg-card"
+              : "border-border bg-card"
+          }`}
+        >
+          <div
+            className={`px-5 py-3 border-b flex items-center justify-between gap-3 ${
+              isCurrentOfficer ? "border-primary/30 bg-primary/5" : "border-border/50 bg-muted/30"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-semibold truncate">{officerName}</span>
+              {isCurrentOfficer && (
+                <Badge className="text-[10px] px-1.5 py-0 bg-primary/20 text-primary border-primary/30 shrink-0">
+                  You
+                </Badge>
+              )}
+            </div>
+            <Badge variant="secondary" className="text-xs shrink-0">
               {creds.length} {creds.length === 1 ? "key" : "keys"}
             </Badge>
           </div>

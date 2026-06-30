@@ -22,9 +22,11 @@ type AuthState = "checking" | "authenticated" | "unauthenticated";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-function Router({ onLogout }: { onLogout: () => void }) {
+const OFFICER_NAME_KEY = "shothik_officer_name";
+
+function Router({ onLogout, officerName }: { onLogout: () => void; officerName: string }) {
   return (
-    <Shell onLogout={onLogout}>
+    <Shell onLogout={onLogout} officerName={officerName}>
       <Switch>
         <Route path="/" component={Dashboard} />
         <Route path="/cases" component={CasesPage} />
@@ -42,6 +44,7 @@ function Router({ onLogout }: { onLogout: () => void }) {
 
 function App() {
   const [authState, setAuthState] = useState<AuthState>("checking");
+  const [officerName, setOfficerName] = useState<string>("");
 
   useEffect(() => {
     const token = localStorage.getItem("shothik_session_token");
@@ -50,11 +53,16 @@ function App() {
       return;
     }
     fetch(`${BASE}/api/sessions/${token}`)
-      .then((r) => {
+      .then(async (r) => {
         if (r.ok) {
+          const data = (await r.json()) as { stepData?: { officerName?: string } };
+          const name = data?.stepData?.officerName ?? localStorage.getItem(OFFICER_NAME_KEY) ?? "";
+          setOfficerName(name);
+          if (name) localStorage.setItem(OFFICER_NAME_KEY, name);
           setAuthState("authenticated");
         } else {
           localStorage.removeItem("shothik_session_token");
+          localStorage.removeItem(OFFICER_NAME_KEY);
           setAuthState("unauthenticated");
         }
       })
@@ -63,14 +71,17 @@ function App() {
       });
   }, []);
 
-  function handleLogin(officerName: string, sessionToken: string) {
-    void officerName;
+  function handleLogin(name: string, sessionToken: string) {
     localStorage.setItem("shothik_session_token", sessionToken);
+    localStorage.setItem(OFFICER_NAME_KEY, name);
+    setOfficerName(name);
     setAuthState("authenticated");
   }
 
   function handleLogout() {
     localStorage.removeItem("shothik_session_token");
+    localStorage.removeItem(OFFICER_NAME_KEY);
+    setOfficerName("");
     setAuthState("unauthenticated");
   }
 
@@ -97,7 +108,7 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router onLogout={handleLogout} />
+          <Router onLogout={handleLogout} officerName={officerName} />
         </WouterRouter>
         <Toaster />
       </TooltipProvider>
