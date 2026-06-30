@@ -34,6 +34,7 @@ import type {
   CaseInput,
   CaseListResponse,
   CaseUpdate,
+  DeleteCredentialResponse,
   ErrorEnvelope,
   HealthStatus,
   ListAppealsParams,
@@ -46,6 +47,7 @@ import type {
   MarkAllReadResult,
   Metrics,
   Notification,
+  OfficerCredentialListResponse,
   PasskeyAuthenticationOptionsInput,
   PasskeyAuthenticationResult,
   PasskeyOptionsResponse,
@@ -2078,6 +2080,153 @@ export const useVerifyPasskeyAuthentication = <TError = ErrorType<void>,
         TContext
       > => {
       return useMutation(getVerifyPasskeyAuthenticationMutationOptions(options));
+    }
+
+export const getListOfficerPasskeyCredentialsUrl = () => {
+
+
+
+
+  return `/api/auth/passkey/credentials`
+}
+
+/**
+ * @summary List all registered officer passkey credentials
+ */
+export const listOfficerPasskeyCredentials = async ( options?: RequestInit): Promise<OfficerCredentialListResponse> => {
+
+  return customFetch<OfficerCredentialListResponse>(getListOfficerPasskeyCredentialsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListOfficerPasskeyCredentialsQueryKey = () => {
+    return [
+    `/api/auth/passkey/credentials`
+    ] as const;
+    }
+
+
+export const getListOfficerPasskeyCredentialsQueryOptions = <TData = Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListOfficerPasskeyCredentialsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>> = ({ signal }) => listOfficerPasskeyCredentials({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListOfficerPasskeyCredentialsQueryResult = NonNullable<Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>>
+export type ListOfficerPasskeyCredentialsQueryError = ErrorType<void>
+
+
+/**
+ * @summary List all registered officer passkey credentials
+ */
+
+export function useListOfficerPasskeyCredentials<TData = Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>, TError = ErrorType<void>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listOfficerPasskeyCredentials>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListOfficerPasskeyCredentialsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRevokeOfficerPasskeyCredentialUrl = (id: number,) => {
+
+
+
+
+  return `/api/auth/passkey/credentials/${id}`
+}
+
+/**
+ * @summary Revoke an officer passkey credential by database ID
+ */
+export const revokeOfficerPasskeyCredential = async (id: number, options?: RequestInit): Promise<DeleteCredentialResponse> => {
+
+  return customFetch<DeleteCredentialResponse>(getRevokeOfficerPasskeyCredentialUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getRevokeOfficerPasskeyCredentialMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeOfficerPasskeyCredential>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revokeOfficerPasskeyCredential>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['revokeOfficerPasskeyCredential'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revokeOfficerPasskeyCredential>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  revokeOfficerPasskeyCredential(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevokeOfficerPasskeyCredentialMutationResult = NonNullable<Awaited<ReturnType<typeof revokeOfficerPasskeyCredential>>>
+
+    export type RevokeOfficerPasskeyCredentialMutationError = ErrorType<void>
+
+    /**
+ * @summary Revoke an officer passkey credential by database ID
+ */
+export const useRevokeOfficerPasskeyCredential = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revokeOfficerPasskeyCredential>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof revokeOfficerPasskeyCredential>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRevokeOfficerPasskeyCredentialMutationOptions(options));
     }
 
 export const getListLogsUrl = (params?: ListLogsParams,) => {

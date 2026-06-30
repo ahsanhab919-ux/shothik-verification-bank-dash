@@ -593,6 +593,48 @@ paths:
         "404":
           description: Credential not found
 
+  /auth/passkey/credentials:
+    get:
+      operationId: listOfficerPasskeyCredentials
+      tags: [auth]
+      summary: List all registered officer passkey credentials
+      security:
+        - sessionToken: []
+      responses:
+        "200":
+          description: List of officer passkey credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OfficerCredentialListResponse"
+        "401":
+          description: Unauthorized
+
+  /auth/passkey/credentials/{id}:
+    delete:
+      operationId: revokeOfficerPasskeyCredential
+      tags: [auth]
+      summary: Revoke an officer passkey credential by database ID
+      security:
+        - sessionToken: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Credential deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeleteCredentialResponse"
+        "401":
+          description: Unauthorized
+        "404":
+          description: Credential not found
+
   # ── Logs ───────────────────────────────────────────────────────────────────
   /logs:
     get:
@@ -1259,6 +1301,35 @@ components:
           type: ["string", "null"]
         sessionToken:
           type: ["string", "null"]
+
+    OfficerCredential:
+      type: object
+      required: [id, credentialId, createdAt]
+      properties:
+        id:
+          type: integer
+        officerName:
+          type: ["string", "null"]
+        credentialId:
+          type: string
+        createdAt:
+          type: string
+
+    OfficerCredentialListResponse:
+      type: object
+      required: [credentials]
+      properties:
+        credentials:
+          type: array
+          items:
+            $ref: "#/components/schemas/OfficerCredential"
+
+    DeleteCredentialResponse:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: boolean
 
     # ── Analytics ─────────────────────────────────────────────────────────────
     DailyStat:

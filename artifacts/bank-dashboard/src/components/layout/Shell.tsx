@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, FileText, Cpu, Settings, LogOut, ShieldCheck, UserCheck, Zap, Gavel } from "lucide-react";
+
 import { NotificationBell } from "@/components/NotificationBell";
 import {
   Sidebar,
@@ -62,9 +63,11 @@ export function AppSidebar({ onLogout }: AppSidebarProps) {
       <SidebarFooter className="border-t border-border/50 py-4">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="Settings">
-              <Settings />
-              <span>Settings</span>
+            <SidebarMenuButton asChild isActive={location === "/settings"} tooltip="Settings">
+              <Link href="/settings">
+                <Settings />
+                <span>Settings</span>
+              </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
           <SidebarMenuItem>

@@ -1,4 +1,4 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, type Request } from "express";
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -284,6 +284,73 @@ router.post("/auth/passkey/verify-authentication", async (req, res): Promise<voi
     officerName: storedCred.officerName ?? null,
     sessionToken,
   });
+});
+
+async function validateOfficerSession(req: Request): Promise<{ officerName: string } | null> {
+  const token = req.headers["x-session-token"] as string | undefined;
+  if (!token) return null;
+  const [session] = await db
+    .select()
+    .from(sessionsTable)
+    .where(eq(sessionsTable.token, token));
+  if (!session || session.expiresAt < new Date()) return null;
+  const stepData = (session.stepData as Record<string, unknown>) ?? {};
+  if (typeof stepData.officerName !== "string") return null;
+  return { officerName: stepData.officerName };
+}
+
+router.get("/auth/passkey/credentials", async (req, res): Promise<void> => {
+  const officer = await validateOfficerSession(req);
+  if (!officer) {
+    res.status(401).json({ error: "Unauthorized. A valid officer session token is required." });
+    return;
+  }
+
+  const creds = await db
+    .select()
+    .from(passkeyCredentialsTable)
+    .where(eq(passkeyCredentialsTable.credentialType, "officer"));
+
+  res.json({
+    credentials: creds.map((c) => ({
+      id: c.id,
+      officerName: c.officerName,
+      credentialId: c.credentialId,
+      createdAt: c.createdAt.toISOString(),
+    })),
+  });
+});
+
+router.delete("/auth/passkey/credentials/:id", async (req, res): Promise<void> => {
+  const officer = await validateOfficerSession(req);
+  if (!officer) {
+    res.status(401).json({ error: "Unauthorized. A valid officer session token is required." });
+    return;
+  }
+
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid credential ID." });
+    return;
+  }
+
+  const [cred] = await db
+    .select()
+    .from(passkeyCredentialsTable)
+    .where(eq(passkeyCredentialsTable.id, id));
+
+  if (!cred || cred.credentialType !== "officer") {
+    res.status(404).json({ error: "Officer credential not found." });
+    return;
+  }
+
+  await db.delete(passkeyCredentialsTable).where(eq(passkeyCredentialsTable.id, id));
+
+  req.log.info(
+    { credentialDbId: id, targetOfficer: cred.officerName, revokedBy: officer.officerName },
+    "Passkey credential revoked"
+  );
+  res.json({ deleted: true });
 });
 
 export default router;

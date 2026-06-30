@@ -639,6 +639,31 @@ export const VerifyPasskeyAuthenticationResponse = zod.object({
 
 
 /**
+ * @summary List all registered officer passkey credentials
+ */
+export const ListOfficerPasskeyCredentialsResponse = zod.object({
+  "credentials": zod.array(zod.object({
+  "id": zod.number(),
+  "officerName": zod.string().nullish(),
+  "credentialId": zod.string(),
+  "createdAt": zod.string()
+}))
+})
+
+
+/**
+ * @summary Revoke an officer passkey credential by database ID
+ */
+export const RevokeOfficerPasskeyCredentialParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const RevokeOfficerPasskeyCredentialResponse = zod.object({
+  "deleted": zod.boolean()
+})
+
+
+/**
  * @summary Get recent agent activity logs
  */
 export const listLogsQueryLimitDefault = 50;

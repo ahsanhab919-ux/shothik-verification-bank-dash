@@ -14,6 +14,7 @@ import AgentsPage from "@/pages/agents";
 import MyQueuePage from "@/pages/my-queue";
 import RulesPage from "@/pages/rules";
 import AppealsPage from "@/pages/appeals";
+import SettingsPage from "@/pages/settings";
 
 const queryClient = new QueryClient();
 
@@ -32,6 +33,7 @@ function Router({ onLogout }: { onLogout: () => void }) {
         <Route path="/my-queue" component={MyQueuePage} />
         <Route path="/rules" component={RulesPage} />
         <Route path="/appeals" component={AppealsPage} />
+        <Route path="/settings" component={SettingsPage} />
         <Route component={NotFound} />
       </Switch>
     </Shell>

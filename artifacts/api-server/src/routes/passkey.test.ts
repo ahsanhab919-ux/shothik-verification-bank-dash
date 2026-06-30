@@ -92,9 +92,10 @@ vi.mock("@workspace/db", () => ({
     credentialId: "cred_id",
     id: "id",
     officerName: "officer_name",
+    credentialType: "credential_type",
   },
   passkeyChallengesTable: { key: "key", expiresAt: "expires_at" },
-  sessionsTable: {},
+  sessionsTable: { token: "token" },
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -371,6 +372,179 @@ describe("POST /api/auth/passkey/authentication-options", () => {
       "mock-auth-challenge",
       "officer",
     );
+  });
+});
+
+function makeSessionSelectReturning(rows: unknown[]) {
+  return {
+    from: vi.fn().mockReturnValue({
+      where: vi.fn().mockResolvedValue(rows),
+    }),
+  };
+}
+
+const VALID_SESSION = {
+  id: 1,
+  token: "valid-token",
+  stepData: { officerName: "alice" },
+  expiresAt: new Date(Date.now() + 3_600_000),
+};
+
+describe("GET /api/auth/passkey/credentials", () => {
+  let app: ReturnType<typeof buildApp>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    app = buildApp();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 when no x-session-token header is provided", async () => {
+    const res = await request(app).get("/api/auth/passkey/credentials");
+    expect(res.status).toBe(401);
+    expect(res.body.error).toMatch(/unauthorized/i);
+  });
+
+  it("returns 401 when session token is not found in DB", async () => {
+    mockSelect.mockReturnValueOnce(makeSessionSelectReturning([]));
+
+    const res = await request(app)
+      .get("/api/auth/passkey/credentials")
+      .set("x-session-token", "bad-token");
+
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 401 when session is expired", async () => {
+    mockSelect.mockReturnValueOnce(
+      makeSessionSelectReturning([{ ...VALID_SESSION, expiresAt: new Date(Date.now() - 1000) }])
+    );
+
+    const res = await request(app)
+      .get("/api/auth/passkey/credentials")
+      .set("x-session-token", "expired-token");
+
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 200 with credentials list on valid session", async () => {
+    mockSelect
+      .mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]))
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          {
+            id: 1,
+            credentialId: "cred-abc",
+            officerName: "alice",
+            credentialType: "officer",
+            createdAt: new Date("2024-01-15T10:00:00Z"),
+          },
+          {
+            id: 2,
+            credentialId: "cred-def",
+            officerName: "bob",
+            credentialType: "officer",
+            createdAt: new Date("2024-02-20T12:00:00Z"),
+          },
+        ])
+      );
+
+    const res = await request(app)
+      .get("/api/auth/passkey/credentials")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.credentials)).toBe(true);
+    expect(res.body.credentials).toHaveLength(2);
+    expect(res.body.credentials[0]).toMatchObject({
+      id: 1,
+      credentialId: "cred-abc",
+      officerName: "alice",
+    });
+    expect(typeof res.body.credentials[0].createdAt).toBe("string");
+  });
+});
+
+describe("DELETE /api/auth/passkey/credentials/:id", () => {
+  let app: ReturnType<typeof buildApp>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockDelete.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
+    app = buildApp();
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("returns 401 when no session token provided", async () => {
+    const res = await request(app).delete("/api/auth/passkey/credentials/1");
+    expect(res.status).toBe(401);
+  });
+
+  it("returns 400 for non-numeric id", async () => {
+    mockSelect.mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]));
+
+    const res = await request(app)
+      .delete("/api/auth/passkey/credentials/abc")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/invalid/i);
+  });
+
+  it("returns 404 when credential is not found", async () => {
+    mockSelect
+      .mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]))
+      .mockReturnValueOnce(makeSessionSelectReturning([]));
+
+    const res = await request(app)
+      .delete("/api/auth/passkey/credentials/99")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(404);
+    expect(res.body.error).toMatch(/not found/i);
+  });
+
+  it("returns 404 when credential is not an officer credential", async () => {
+    mockSelect
+      .mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]))
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 5, credentialId: "cust-cred", credentialType: "customer", officerName: null, createdAt: new Date() },
+        ])
+      );
+
+    const res = await request(app)
+      .delete("/api/auth/passkey/credentials/5")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("returns 200 and deletes the credential on success", async () => {
+    const deletedWhere = vi.fn().mockResolvedValue(undefined);
+    mockDelete.mockReturnValue({ where: deletedWhere });
+
+    mockSelect
+      .mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]))
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 3, credentialId: "officer-cred", credentialType: "officer", officerName: "bob", createdAt: new Date() },
+        ])
+      );
+
+    const res = await request(app)
+      .delete("/api/auth/passkey/credentials/3")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(true);
+    expect(deletedWhere).toHaveBeenCalled();
   });
 });
 

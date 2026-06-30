@@ -466,6 +466,22 @@ export interface PasskeyAuthenticationResult {
   sessionToken?: string | null;
 }
 
+export interface OfficerCredential {
+  id: number;
+  /** @nullable */
+  officerName?: string | null;
+  credentialId: string;
+  createdAt: string;
+}
+
+export interface OfficerCredentialListResponse {
+  credentials: OfficerCredential[];
+}
+
+export interface DeleteCredentialResponse {
+  deleted: boolean;
+}
+
 export interface DailyStat {
   date: string;
   approved: number;
