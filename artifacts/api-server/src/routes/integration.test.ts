@@ -107,6 +107,52 @@ describe("Integration — cases & analytics routes against real DB schema", () =
       expect(gps).toHaveProperty("details");
     });
 
+    it("populates layerScores.ipGeo when a resolvable IP is supplied alongside GPS", async () => {
+      // Canary for the `ipGeo` key emitted by the POST /api/cases computation
+      // in cases.ts.  If a developer renames `layerScores.ipGeo` to any other
+      // key (e.g. `ipGeoLayer`, `ipGeolocation`), the PATCH→GET round-trip
+      // canary cannot catch it because that test bypasses the computation
+      // entirely.  This test exercises the computation path by injecting a
+      // known public IP via X-Forwarded-For so geoip-lite resolves a real
+      // country, which causes cases.ts to set layerScores.ipGeo.
+      //
+      // 8.8.8.8 is Google's public DNS resolver — geoip-lite reliably returns
+      // a non-null result for it (country "US").  The exact country value is
+      // intentionally not asserted; only the presence and shape of the key
+      // matters so the canary remains resilient to database updates.
+      const res = await request(app)
+        .post("/api/cases")
+        .set("X-Forwarded-For", "8.8.8.8")
+        .send({
+          applicantName: "IP Geo Layer Score Test User",
+          nidNumber: `${TEST_NID}_IPGEO`,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 45000,
+          gpsLat: 23.8103,
+          gpsLng: 90.4125,
+          gpsAccuracy: 50,
+        });
+
+      expect(res.status).toBe(201);
+
+      const layerScores = res.body.layerScores as Record<string, unknown>;
+
+      // Primary canary: `ipGeo` key must be present and non-null.  A rename
+      // in cases.ts causes this assertion to fail immediately.
+      expect(layerScores).toHaveProperty("ipGeo");
+
+      const ipGeo = layerScores.ipGeo as Record<string, unknown>;
+      // Shape canary: the top-level LayerScore fields must be present.
+      // If any field is renamed or removed in cases.ts, the test fails here.
+      expect(["pass", "review", "fail"]).toContain(ipGeo.status);
+      expect(typeof ipGeo.score).toBe("number");
+      // details canary: IP-specific fields live inside `details`.
+      const details = ipGeo.details as Record<string, unknown>;
+      expect(typeof details.ipCountry).toBe("string");
+      expect(typeof details.ipCity).toBe("string");
+      expect(typeof details.note).toBe("string");
+    });
+
     it("returns 400 when required fields are absent", async () => {
       const res = await request(app).post("/api/cases").send({});
       expect(res.status).toBe(400);

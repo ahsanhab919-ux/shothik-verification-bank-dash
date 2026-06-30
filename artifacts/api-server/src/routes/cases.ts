@@ -209,13 +209,18 @@ router.post("/cases", async (req, res): Promise<void> => {
     if (gpsLat != null && gpsLng != null) {
       const inBD = ipCountry === "BD";
       const gpsInBD = (layerScores.gps as { details?: { inBangladesh?: boolean } } | undefined)?.details?.inBangladesh ?? false;
+      const ipMatches = inBD === gpsInBD;
       layerScores.ipGeo = {
-        status: inBD === gpsInBD ? "match" : "mismatch",
-        ipCountry,
-        ipCity,
-        note: inBD
-          ? `Submitting IP appears to be in Bangladesh (${ipCity}) — consistent with GPS`
-          : `Submitting IP resolves to ${ipCountry} (${ipCity}) — does not match Bangladesh GPS claim`,
+        score: ipMatches ? 80 : 30,
+        status: ipMatches ? "pass" : "review",
+        details: {
+          ipCountry,
+          ipCity,
+          match: ipMatches,
+          note: inBD
+            ? `Submitting IP appears to be in Bangladesh (${ipCity}) — consistent with GPS`
+            : `Submitting IP resolves to ${ipCountry} (${ipCity}) — does not match Bangladesh GPS claim`,
+        },
       };
       if (!inBD && gpsInBD) {
         agentNotes.push({
