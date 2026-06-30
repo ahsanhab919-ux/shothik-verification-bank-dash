@@ -336,13 +336,49 @@ function CaseResult({ id }: { id: number }) {
   );
 }
 
-function BiometricCheckButton({ onResolved }: { onResolved: (caseId: number) => void }) {
+function BiometricCheckButton({
+  onResolved,
+  inputValue,
+}: {
+  onResolved: (caseId: number) => void;
+  inputValue?: string;
+}) {
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [error, setError] = useState("");
+  const [hint, setHint] = useState("");
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function clearHint() {
+    setHint("");
+    if (hintTimerRef.current) {
+      clearTimeout(hintTimerRef.current);
+      hintTimerRef.current = null;
+    }
+  }
+
+  function showHint(msg: string) {
+    clearHint();
+    setHint(msg);
+    hintTimerRef.current = setTimeout(() => {
+      setHint("");
+      hintTimerRef.current = null;
+    }, 5000);
+  }
+
+  useEffect(() => {
+    if (inputValue) clearHint();
+  }, [inputValue]);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   async function handleBiometric() {
     setState("loading");
     setError("");
+    clearHint();
     try {
       const options = await apiFetch("/auth/passkey/authentication-options", {
         credentialType: "customer",
@@ -360,8 +396,15 @@ function BiometricCheckButton({ onResolved }: { onResolved: (caseId: number) => 
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "";
-      if (msg.includes("cancelled") || msg.includes("abort") || msg.includes("NotAllowed")) {
+      const name = err instanceof Error ? (err as { name?: string }).name ?? "" : "";
+      const isNotAllowed =
+        name === "NotAllowedError" ||
+        msg.includes("cancelled") ||
+        msg.includes("abort") ||
+        msg.toLowerCase().includes("not allowed");
+      if (isNotAllowed) {
         setState("idle");
+        showHint("No saved passkey found — enter your reference number below");
       } else if (msg.includes("not found") || msg.includes("404")) {
         setError("No passkey found. Please enter your reference number below.");
         setState("error");
@@ -386,6 +429,9 @@ function BiometricCheckButton({ onResolved }: { onResolved: (caseId: number) => 
         )}
         {state === "loading" ? "Checking…" : "Check with fingerprint / face"}
       </button>
+      {hint && (
+        <p className="text-xs text-muted-foreground text-center" data-testid="passkey-hint">{hint}</p>
+      )}
       {error && (
         <p className="text-xs text-amber-700 text-center">{error}</p>
       )}
@@ -442,7 +488,7 @@ export default function Status() {
             <p className="text-sm text-muted-foreground mb-4">Use your saved passkey or enter your reference number.</p>
 
             <div className="space-y-4">
-              <BiometricCheckButton onResolved={handleBiometricResolved} />
+              <BiometricCheckButton onResolved={handleBiometricResolved} inputValue={inputId} />
 
               <form onSubmit={handleSearch} className="flex gap-2">
                 <div className="relative flex-1">

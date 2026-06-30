@@ -135,9 +135,8 @@ test.describe("Customer portal — status page cold-start fallback", () => {
 
     // Click the biometric button. With no credential in the virtual authenticator
     // the browser raises NotAllowedError; BiometricCheckButton catches this and
-    // resets to idle (silent — no error banner, which is intentional UX for
-    // cancelled/no-credential cases). The critical invariant is that the page
-    // must NOT hang, crash, or navigate away.
+    // resets to idle, then shows a soft hint so the user knows to use the
+    // reference-number fallback. The page must NOT hang, crash, or navigate away.
     await biometricBtn.click();
 
     // Wait for the button to return to its idle label (not stuck on "Checking…").
@@ -145,6 +144,11 @@ test.describe("Customer portal — status page cold-start fallback", () => {
     await expect(
       page.getByRole("button", { name: /check with fingerprint|check with face|check with passkey/i })
     ).toBeVisible({ timeout: 15_000 });
+
+    // The soft hint must be visible so the user is not left stranded.
+    await expect(
+      page.getByText(/no saved passkey found/i)
+    ).toBeVisible({ timeout: 5_000 });
 
     // The reference-number form must remain fully accessible so the user can
     // look up their application without a passkey — this is the primary fallback.
