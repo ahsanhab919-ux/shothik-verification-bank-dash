@@ -55,8 +55,17 @@ function ReviewForm({
         description: `Decision recorded by ${reviewedBy}.`,
       });
       onDone();
-    } catch {
-      toast({ title: "Review failed", variant: "destructive" });
+    } catch (err: unknown) {
+      let description: string | undefined;
+      if (err && typeof err === "object" && "data" in err) {
+        const data = (err as { data?: { error?: string } }).data;
+        description = data?.error;
+      }
+      toast({
+        title: "Review failed",
+        description: description ?? "An unexpected error occurred.",
+        variant: "destructive",
+      });
     } finally {
       setLoading(false);
     }

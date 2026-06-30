@@ -93,6 +93,13 @@ router.patch("/appeals/:id/review", async (req, res): Promise<void> => {
   }
   if (!reviewedBy) { res.status(400).json({ error: "reviewedBy is required" }); return; }
 
+  const [existing] = await db.select().from(appealsTable).where(eq(appealsTable.id, id));
+  if (!existing) { res.status(404).json({ error: "Appeal not found" }); return; }
+
+  if (existing.appealingOfficer === reviewedBy) {
+    res.status(403).json({ error: "An officer cannot review their own appeal" }); return;
+  }
+
   const [row] = await db
     .update(appealsTable)
     .set({ status, reviewedBy, reviewNote: reviewNote || null })

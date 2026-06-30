@@ -483,15 +483,25 @@ describe("PATCH /api/appeals/:id/review", () => {
   });
 
   it("returns 404 when appeal does not exist", async () => {
-    mockUpdate.mockReturnValue(makeUpdateReturning(null));
+    mockSelect.mockReturnValue(makeFluentSelect([]));
     const res = await request(app)
       .patch("/api/appeals/999/review")
       .send({ status: "upheld", reviewedBy: "officer_b" });
     expect(res.status).toBe(404);
   });
 
+  it("returns 403 when reviewer is the appealing officer", async () => {
+    mockSelect.mockReturnValue(makeFluentSelect([SAMPLE_APPEAL]));
+    const res = await request(app)
+      .patch("/api/appeals/1/review")
+      .send({ status: "upheld", reviewedBy: SAMPLE_APPEAL.appealingOfficer });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/cannot review their own appeal/i);
+  });
+
   it("returns 200 with reviewed appeal shape", async () => {
     const reviewed = { ...SAMPLE_APPEAL, status: "upheld", reviewedBy: "officer_b" };
+    mockSelect.mockReturnValue(makeFluentSelect([SAMPLE_APPEAL]));
     mockUpdate.mockReturnValue(makeUpdateReturning(reviewed));
     const res = await request(app)
       .patch("/api/appeals/1/review")
