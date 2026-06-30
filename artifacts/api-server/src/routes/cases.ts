@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, and, sql, count } from "drizzle-orm";
-import { db, casesTable } from "@workspace/db";
+import { db, casesTable, AgentNotesArraySchema } from "@workspace/db";
 import {
   CreateCaseBody,
   UpdateCaseBody,
@@ -233,6 +233,13 @@ router.post("/cases", async (req, res): Promise<void> => {
     }
   }
 
+  const notesValidation = AgentNotesArraySchema.safeParse(agentNotes);
+  if (!notesValidation.success) {
+    req.log.error({ error: notesValidation.error.message }, "Invalid agentNotes before insert");
+    res.status(500).json({ error: `Invalid agentNotes: ${notesValidation.error.message}` });
+    return;
+  }
+
   const [row] = await db
     .insert(casesTable)
     .values({
@@ -244,7 +251,7 @@ router.post("/cases", async (req, res): Promise<void> => {
       trustScore,
       layerScores,
       fallbacks: [],
-      agentNotes,
+      agentNotes: notesValidation.data,
       gpsLat: gpsLat ?? null,
       gpsLng: gpsLng ?? null,
       gpsAccuracy: gpsAccuracy ?? null,
@@ -292,7 +299,14 @@ router.patch("/cases/:id", async (req, res): Promise<void> => {
   if (parsed.data.trustScore != null) updates.trustScore = parsed.data.trustScore;
   if (parsed.data.layerScores != null) updates.layerScores = parsed.data.layerScores;
   if (parsed.data.fallbacks != null) updates.fallbacks = parsed.data.fallbacks;
-  if (parsed.data.agentNotes != null) updates.agentNotes = parsed.data.agentNotes;
+  if (parsed.data.agentNotes != null) {
+    const notesValidation = AgentNotesArraySchema.safeParse(parsed.data.agentNotes);
+    if (!notesValidation.success) {
+      res.status(400).json({ error: `Invalid agentNotes: ${notesValidation.error.message}` });
+      return;
+    }
+    updates.agentNotes = notesValidation.data;
+  }
   if ("assignedOfficer" in parsed.data) updates.assignedOfficer = parsed.data.assignedOfficer;
 
   if (Object.keys(updates).length === 0) {

@@ -11,22 +11,27 @@ const { mockInsert, mockSelect, mockUpdate, mockDelete, mockExecute } =
     return { mockInsert, mockSelect, mockUpdate, mockDelete, mockExecute };
   });
 
-vi.mock("@workspace/db", () => ({
-  db: {
-    insert: mockInsert,
-    select: mockSelect,
-    update: mockUpdate,
-    delete: mockDelete,
-    execute: mockExecute,
-  },
-  casesTable: { id: "id", status: "status", assignedOfficer: "assigned_officer", createdAt: "created_at" },
-  appealsTable: { caseId: "case_id", id: "id", status: "status", createdAt: "created_at" },
-  assignmentRulesTable: { id: "id", priority: "priority", enabled: "enabled" },
-  notificationsTable: { officer: "officer", readAt: "read_at", id: "id", createdAt: "created_at" },
-  passkeyCredentialsTable: { credentialId: "credential_id", id: "id", officerName: "officer_name", caseId: "case_id" },
-  passkeyChallengesTable: { key: "key", expiresAt: "expires_at" },
-  sessionsTable: {},
-}));
+vi.mock("@workspace/db", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@workspace/db")>();
+  return {
+    db: {
+      insert: mockInsert,
+      select: mockSelect,
+      update: mockUpdate,
+      delete: mockDelete,
+      execute: mockExecute,
+    },
+    casesTable: { id: "id", status: "status", assignedOfficer: "assigned_officer", createdAt: "created_at" },
+    appealsTable: { caseId: "case_id", id: "id", status: "status", createdAt: "created_at" },
+    assignmentRulesTable: { id: "id", priority: "priority", enabled: "enabled" },
+    notificationsTable: { officer: "officer", readAt: "read_at", id: "id", createdAt: "created_at" },
+    passkeyCredentialsTable: { credentialId: "credential_id", id: "id", officerName: "officer_name", caseId: "case_id" },
+    passkeyChallengesTable: { key: "key", expiresAt: "expires_at" },
+    sessionsTable: {},
+    AgentNoteSchema: actual.AgentNoteSchema,
+    AgentNotesArraySchema: actual.AgentNotesArraySchema,
+  };
+});
 
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val, op: "eq" })),

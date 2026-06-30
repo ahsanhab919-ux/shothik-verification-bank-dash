@@ -2,6 +2,15 @@ import { pgTable, serial, text, integer, jsonb, timestamp, real } from "drizzle-
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
+export const AgentNoteSchema = z.object({
+  agent: z.string().min(1),
+  timestamp: z.string().min(1),
+  severity: z.enum(["info", "warning", "error"]),
+  message: z.string().min(1),
+});
+
+export const AgentNotesArraySchema = z.array(AgentNoteSchema);
+
 export const casesTable = pgTable("cases", {
   id: serial("id").primaryKey(),
   applicantName: text("applicant_name").notNull(),
