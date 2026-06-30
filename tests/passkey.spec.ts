@@ -359,6 +359,119 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
   });
 });
 
+test.describe("Bank dashboard — active session killed after credential revoke", () => {
+  /**
+   * Confirms the server-side session invalidation that fires inside the DELETE
+   * /auth/passkey/credentials/:id handler.
+   *
+   * Flow:
+   *   1. Register "Md. Karim Ahmed" in context A and sign in → session S1 stored
+   *      in localStorage (officer is now looking at Command Center).
+   *   2. Register a *second* passkey for the same officer in context B so the
+   *      officer has ≥2 credentials (required to avoid the 409 last-passkey guard).
+   *   3. Using S1, DELETE one of the officer's credentials.
+   *      The server deletes the credential AND purges every session row for that
+   *      officer, so S1 is now gone from the DB.
+   *   4. Reload context A WITHOUT touching localStorage — the token is still in
+   *      localStorage but the server no longer recognises it.
+   *   5. App.tsx calls GET /api/sessions/:token on mount; the server returns 404,
+   *      App.tsx clears storage and flips to the unauthenticated state.
+   *   6. Assert the "Sign in with Passkey" button is visible (login page) and
+   *      "Command Center" heading is NOT visible.
+   */
+  test("page reload lands on login after own credential is revoked and session is purged", async ({
+    browser,
+  }: {
+    browser: Browser;
+  }) => {
+    const OFFICER = "Md. Karim Ahmed";
+    const apiBase = `${BASE}/api`;
+
+    // --- Step 1: Register C1 and sign in to get active session S1 ---
+    const contextA = await browser.newContext();
+    const pageA = await contextA.newPage();
+    await pageA.goto(`${DASHBOARD_BASE}/`);
+    await enableVirtualAuthenticator(pageA);
+
+    await pageA.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
+    await pageA.getByRole("combobox").selectOption(OFFICER);
+    await pageA.getByRole("button", { name: /register passkey/i }).click();
+    await expect(
+      pageA.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
+    ).toBeVisible({ timeout: 15_000 });
+
+    await pageA.getByRole("button", { name: /sign in with passkey/i }).click();
+    await expect(
+      pageA.getByRole("heading", { name: /command center/i })
+    ).toBeVisible({ timeout: 20_000 });
+
+    const sessionToken = await pageA.evaluate(
+      () => localStorage.getItem("shothik_session_token") ?? ""
+    );
+    expect(sessionToken).toBeTruthy();
+
+    // Capture the id of C1 before C2 is created (highest id at this point = C1).
+    const c1Id = await pageA.evaluate(
+      async ({ apiBase, token, officer }: { apiBase: string; token: string; officer: string }) => {
+        const res = await fetch(`${apiBase}/auth/passkey/credentials`, {
+          headers: { "x-session-token": token },
+        });
+        const data = (await res.json()) as {
+          credentials: { id: number; officerName: string | null }[];
+        };
+        const ids = data.credentials
+          .filter((c) => c.officerName === officer)
+          .map((c) => c.id);
+        return Math.max(...ids);
+      },
+      { apiBase, token: sessionToken, officer: OFFICER }
+    );
+
+    // --- Step 2: Register C2 in context B so the officer has ≥2 credentials ---
+    const contextB = await browser.newContext();
+    const pageB = await contextB.newPage();
+    await pageB.goto(`${DASHBOARD_BASE}/`);
+    await enableVirtualAuthenticator(pageB);
+    await pageB.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
+    await pageB.getByRole("combobox").selectOption(OFFICER);
+    await pageB.getByRole("button", { name: /register passkey/i }).click();
+    await expect(
+      pageB.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
+    ).toBeVisible({ timeout: 15_000 });
+    await contextB.close();
+
+    // --- Step 3: DELETE C1 using session S1 ---
+    // The server deletes C1 then purges every session row for this officer,
+    // including S1 itself.
+    const deleteResult = await pageA.evaluate(
+      async ({ apiBase, token, id }: { apiBase: string; token: string; id: number }) => {
+        const res = await fetch(`${apiBase}/auth/passkey/credentials/${id}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json", "x-session-token": token },
+        });
+        return { status: res.status, body: await res.json() };
+      },
+      { apiBase, token: sessionToken, id: c1Id }
+    );
+    expect(deleteResult.status).toBe(200);
+    expect(deleteResult.body.deleted).toBe(true);
+
+    // --- Step 4: Reload WITHOUT clearing localStorage ---
+    // The session token is still in localStorage but it no longer exists in the DB.
+    await pageA.reload();
+
+    // --- Steps 5-6: App.tsx's session check returns 404 → login page shown ---
+    await expect(
+      pageA.getByRole("button", { name: /sign in with passkey/i })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(
+      pageA.getByRole("heading", { name: /command center/i })
+    ).not.toBeVisible();
+
+    await contextA.close();
+  });
+});
+
 test.describe("Bank dashboard — last-passkey revoke guard via Settings UI", () => {
   /**
    * Confirms the 409 last-passkey guard fires through the real Settings UI:

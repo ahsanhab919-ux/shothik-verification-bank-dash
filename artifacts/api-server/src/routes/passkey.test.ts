@@ -575,6 +575,39 @@ describe("DELETE /api/auth/passkey/credentials/:id", () => {
     expect(res.body.deleted).toBe(true);
     expect(deletedWhere).toHaveBeenCalled();
   });
+
+  it("invalidates all sessions for the revoked officer after deleting a credential", async () => {
+    const deletedWhere = vi.fn().mockResolvedValue(undefined);
+    mockDelete.mockReturnValue({ where: deletedWhere });
+
+    mockSelect
+      .mockReturnValueOnce(makeSessionSelectReturning([VALID_SESSION]))
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 3, credentialId: "officer-cred", credentialType: "officer", officerName: "charlie", createdAt: new Date() },
+        ])
+      )
+      .mockReturnValueOnce(
+        makeSessionSelectReturning([
+          { id: 3, credentialId: "officer-cred", credentialType: "officer", officerName: "charlie", createdAt: new Date() },
+          { id: 5, credentialId: "officer-cred-b", credentialType: "officer", officerName: "charlie", createdAt: new Date() },
+        ])
+      );
+
+    const res = await request(app)
+      .delete("/api/auth/passkey/credentials/3")
+      .set("x-session-token", "valid-token");
+
+    expect(res.status).toBe(200);
+    expect(res.body.deleted).toBe(true);
+
+    // db.delete() must be called twice:
+    //   1st call — remove the passkey credential row
+    //   2nd call — remove all session rows for "charlie" so their active browser
+    //              sessions are immediately invalidated
+    expect(mockDelete).toHaveBeenCalledTimes(2);
+    expect(deletedWhere).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("POST /api/auth/passkey/verify-authentication", () => {
