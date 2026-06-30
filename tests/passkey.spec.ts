@@ -13,7 +13,7 @@
  * the page origin — a requirement of the WebAuthn spec.
  */
 
-import { test, expect, type CDPSession, type Page } from "@playwright/test";
+import { test, expect, type CDPSession, type Page, type Browser } from "@playwright/test";
 
 const devDomain = process.env.REPLIT_DEV_DOMAIN;
 const BASE = devDomain ? `https://${devDomain}` : "http://localhost:80";
@@ -203,5 +203,140 @@ test.describe("Bank dashboard — officer passkey authentication", () => {
     await expect(
       page.getByRole("button", { name: /sign in with passkey/i })
     ).not.toBeVisible();
+  });
+});
+
+test.describe("Bank dashboard — passkey revoke and re-register", () => {
+  /**
+   * Full end-to-end revoke flow:
+   *   1. Register "Shafiq Rahman" in context A (virtual authenticator VA1) → credential C1 created.
+   *   2. Sign in with C1 in context A to obtain a session token.
+   *   3. Register a *second* passkey for the same officer in context B (VA2) → credential C2 created.
+   *      This is required because the server blocks deletion of the last passkey (409 guard).
+   *   4. Use the session token to DELETE C1 via the API.
+   *   5. Clear localStorage in context A, reload login page, and attempt sign-in.
+   *      VA1 still holds C1 locally but C1 is gone from the DB → server returns 404.
+   *   6. Assert the login page auto-opens the register panel with the "no passkey found" message.
+   *   7. Re-register successfully in context A, confirming the recovery path works.
+   */
+  test("after revoking a credential the next sign-in shows the re-register prompt", async ({
+    browser,
+  }: {
+    browser: Browser;
+  }) => {
+    const OFFICER = "Shafiq Rahman";
+    const apiBase = `${BASE}/api`;
+
+    // --- Step 1 & 2: Register in context A, then sign in to get a session token ---
+    const contextA = await browser.newContext();
+    const pageA = await contextA.newPage();
+    await pageA.goto(`${DASHBOARD_BASE}/`);
+    await enableVirtualAuthenticator(pageA);
+
+    await pageA.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
+    await pageA.getByRole("combobox").selectOption(OFFICER);
+    await pageA.getByRole("button", { name: /register passkey/i }).click();
+    await expect(
+      pageA.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
+    ).toBeVisible({ timeout: 15_000 });
+
+    await pageA.getByRole("button", { name: /sign in with passkey/i }).click();
+    await expect(
+      pageA.getByRole("heading", { name: /command center/i })
+    ).toBeVisible({ timeout: 20_000 });
+
+    const sessionToken = await pageA.evaluate(
+      () => localStorage.getItem("shothik_session_token") ?? ""
+    );
+    expect(sessionToken).toBeTruthy();
+
+    // --- Step 3: Register a second passkey in context B so the officer has ≥2 credentials ---
+    // Without this, the server rejects the DELETE with 409 (last-passkey guard).
+    const contextB = await browser.newContext();
+    const pageB = await contextB.newPage();
+    await pageB.goto(`${DASHBOARD_BASE}/`);
+    await enableVirtualAuthenticator(pageB);
+
+    await pageB.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
+    await pageB.getByRole("combobox").selectOption(OFFICER);
+    await pageB.getByRole("button", { name: /register passkey/i }).click();
+    await expect(
+      pageB.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
+    ).toBeVisible({ timeout: 15_000 });
+    await contextB.close();
+
+    // --- Step 4: Fetch the credential list and DELETE the credential from context A ---
+    interface ApiCredential {
+      id: number;
+      officerName: string | null;
+      credentialId: string;
+      createdAt: string;
+    }
+
+    const credsData = await pageA.evaluate(
+      async ({ apiBase, token }: { apiBase: string; token: string }) => {
+        const res = await fetch(`${apiBase}/auth/passkey/credentials`, {
+          headers: { "x-session-token": token },
+        });
+        return res.json() as Promise<{ credentials: ApiCredential[] }>;
+      },
+      { apiBase, token: sessionToken }
+    );
+
+    const officerCreds = credsData.credentials.filter(
+      (c: ApiCredential) => c.officerName === OFFICER
+    );
+    // Must have at least 2 after step 3
+    expect(officerCreds.length).toBeGreaterThanOrEqual(2);
+
+    // Delete the first one (the credential VA1 registered in step 1)
+    const credToRevoke = officerCreds[0];
+    const deleteResult = await pageA.evaluate(
+      async ({ apiBase, token, id }: { apiBase: string; token: string; id: number }) => {
+        const res = await fetch(`${apiBase}/auth/passkey/credentials/${id}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json", "x-session-token": token },
+        });
+        return { status: res.status, body: await res.json() };
+      },
+      { apiBase, token: sessionToken, id: credToRevoke.id }
+    );
+    expect(deleteResult.status).toBe(200);
+    expect(deleteResult.body.deleted).toBe(true);
+
+    // --- Step 5: Sign out and attempt sign-in with the now-revoked credential ---
+    // VA1 still holds the credential locally; the server will return 404 on verify-authentication.
+    await pageA.evaluate(() => {
+      localStorage.removeItem("shothik_session_token");
+      localStorage.removeItem("shothik_officer_name");
+    });
+    await pageA.goto(`${DASHBOARD_BASE}/`);
+
+    // Should be on the login page now (no valid session)
+    await expect(
+      pageA.getByRole("button", { name: /sign in with passkey/i })
+    ).toBeVisible({ timeout: 10_000 });
+
+    await pageA.getByRole("button", { name: /sign in with passkey/i }).click();
+
+    // --- Step 6: Assert the register panel auto-opens with the "no passkey found" message ---
+    // login.tsx catches "not found" / "404" in the error message and calls setShowRegister(true)
+    await expect(
+      pageA.getByText(/no passkey found for this device|please register/i)
+    ).toBeVisible({ timeout: 15_000 });
+
+    // The register section must be expanded so the user can recover without help
+    await expect(
+      pageA.getByRole("button", { name: /register passkey/i })
+    ).toBeVisible({ timeout: 5_000 });
+
+    // --- Step 7: Re-register successfully to confirm the recovery path works ---
+    await pageA.getByRole("combobox").selectOption(OFFICER);
+    await pageA.getByRole("button", { name: /register passkey/i }).click();
+    await expect(
+      pageA.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
+    ).toBeVisible({ timeout: 15_000 });
+
+    await contextA.close();
   });
 });
