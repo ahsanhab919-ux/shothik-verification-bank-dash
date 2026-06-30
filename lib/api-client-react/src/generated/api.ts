@@ -28,6 +28,7 @@ import type {
   AssignmentRule,
   AssignmentRuleInput,
   AssignmentRuleUpdate,
+  AutoAssignRequest,
   AutoAssignResult,
   Case,
   CaseInput,
@@ -1436,14 +1437,14 @@ export const getRunAutoAssignUrl = () => {
 /**
  * @summary Run the assignment rules engine against all unassigned cases
  */
-export const runAutoAssign = async ( options?: RequestInit): Promise<AutoAssignResult> => {
+export const runAutoAssign = async (autoAssignRequest?: AutoAssignRequest, options?: RequestInit): Promise<AutoAssignResult> => {
 
   return customFetch<AutoAssignResult>(getRunAutoAssignUrl(),
   {
     ...options,
-    method: 'POST'
-
-
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(autoAssignRequest)
   }
 );}
 
@@ -1451,8 +1452,8 @@ export const runAutoAssign = async ( options?: RequestInit): Promise<AutoAssignR
 
 
 export const getRunAutoAssignMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,void, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,{data?: BodyType<AutoAssignRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,{data?: BodyType<AutoAssignRequest>}, TContext> => {
 
 const mutationKey = ['runAutoAssign'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -1464,10 +1465,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runAutoAssign>>, void> = () => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof runAutoAssign>>, {data?: BodyType<AutoAssignRequest>}> = (props) => {
+          const {data} = props ?? {};
 
-
-          return  runAutoAssign(requestOptions)
+          return  runAutoAssign(data,requestOptions)
         }
 
 
@@ -1478,18 +1479,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type RunAutoAssignMutationResult = NonNullable<Awaited<ReturnType<typeof runAutoAssign>>>
-
+    export type RunAutoAssignMutationBody = BodyType<AutoAssignRequest> | undefined
     export type RunAutoAssignMutationError = ErrorType<unknown>
 
     /**
  * @summary Run the assignment rules engine against all unassigned cases
  */
 export const useRunAutoAssign = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof runAutoAssign>>, TError,{data?: BodyType<AutoAssignRequest>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof runAutoAssign>>,
         TError,
-        void,
+        {data?: BodyType<AutoAssignRequest>},
         TContext
       > => {
       return useMutation(getRunAutoAssignMutationOptions(options));

@@ -18,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Plus, Trash2, Play, Zap, CheckCircle2, ToggleLeft, ToggleRight,
   GripVertical, Shield, TrendingDown, TrendingUp, Users, Inbox,
-  ChevronUp, ChevronDown,
+  ChevronUp, ChevronDown, AlertTriangle, RefreshCw,
 } from "lucide-react";
 
 const CONDITION_TYPES = [
@@ -158,10 +158,12 @@ export default function RulesPage() {
 
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [enableFallback, setEnableFallback] = useState(false);
   const [lastResult, setLastResult] = useState<{
     assigned: number;
     skipped: number;
     assignments: { caseId: number; officer: string; ruleName: string }[];
+    skippedCases: { caseId: number; reason: string }[];
   } | null>(null);
 
   const meta = CONDITION_META[form.conditionType];
@@ -228,7 +230,7 @@ export default function RulesPage() {
   }
 
   async function handleAutoAssign() {
-    const result = await autoAssign.mutateAsync();
+    const result = await autoAssign.mutateAsync({ data: { enableFallback } });
     setLastResult(result);
     queryClient.invalidateQueries({ queryKey: ["/api/cases"] });
     toast({
@@ -248,7 +250,7 @@ export default function RulesPage() {
             Configure auto-assignment logic. Rules are evaluated top-to-bottom — first match wins.
           </p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex gap-2 shrink-0 items-center">
           <Button
             variant="outline"
             onClick={() => setShowForm((v) => !v)}
@@ -257,13 +259,29 @@ export default function RulesPage() {
             <Plus className="h-4 w-4" />
             New Rule
           </Button>
+          <div className="flex items-center gap-2 rounded-lg border border-border/50 bg-card/60 px-3 py-1.5">
+            <button
+              onClick={() => setEnableFallback((v) => !v)}
+              className="text-muted-foreground hover:text-foreground transition-colors shrink-0"
+              title={enableFallback ? "Disable fallback round-robin" : "Enable fallback round-robin"}
+            >
+              {enableFallback ? (
+                <ToggleRight className="h-5 w-5 text-primary" />
+              ) : (
+                <ToggleLeft className="h-5 w-5" />
+              )}
+            </button>
+            <span className="text-xs text-muted-foreground whitespace-nowrap">
+              Fallback round-robin
+            </span>
+          </div>
           <Button
             onClick={handleAutoAssign}
-            disabled={autoAssign.isPending || rules.filter((r) => r.enabled).length === 0}
+            disabled={autoAssign.isPending || (rules.filter((r) => r.enabled).length === 0 && !enableFallback)}
             className="gap-2"
           >
             {autoAssign.isPending ? (
-              <Zap className="h-4 w-4 animate-pulse" />
+              <RefreshCw className="h-4 w-4 animate-spin" />
             ) : (
               <Play className="h-4 w-4" />
             )}
@@ -410,29 +428,57 @@ export default function RulesPage() {
 
       {/* Last run result */}
       {lastResult && (
-        <Card className="border-emerald-500/30 bg-emerald-500/5">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-3">
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-              <span className="font-semibold text-sm text-emerald-700 dark:text-emerald-400">
-                Last Run Result — {lastResult.assigned} assigned, {lastResult.skipped} skipped
-              </span>
-            </div>
-            {lastResult.assignments.length > 0 ? (
-              <div className="space-y-1.5">
-                {lastResult.assignments.map((a) => (
-                  <div key={a.caseId} className="flex items-center gap-2 text-xs">
-                    <span className="font-mono text-muted-foreground w-14">#{a.caseId}</span>
-                    <span className="text-foreground font-medium">{a.officer}</span>
-                    <span className="text-muted-foreground">via rule "{a.ruleName}"</span>
-                  </div>
-                ))}
+        <div className="space-y-3">
+          {/* Assigned cases */}
+          <Card className="border-emerald-500/30 bg-emerald-500/5">
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                <span className="font-semibold text-sm text-emerald-700 dark:text-emerald-400">
+                  Last Run — {lastResult.assigned} assigned, {lastResult.skipped} skipped
+                </span>
               </div>
-            ) : (
-              <p className="text-xs text-muted-foreground">No unassigned cases were found — all cases are already assigned.</p>
-            )}
-          </CardContent>
-        </Card>
+              {lastResult.assignments.length > 0 ? (
+                <div className="space-y-1.5">
+                  {lastResult.assignments.map((a) => (
+                    <div key={a.caseId} className="flex items-center gap-2 text-xs">
+                      <span className="font-mono text-muted-foreground w-14">#{a.caseId}</span>
+                      <span className="text-foreground font-medium">{a.officer}</span>
+                      <span className="text-muted-foreground">via rule "{a.ruleName}"</span>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No unassigned cases were found — all cases are already assigned.</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Skipped cases */}
+          {lastResult.skippedCases.length > 0 && (
+            <Card className="border-amber-500/30 bg-amber-500/5">
+              <CardContent className="p-4">
+                <div className="flex items-center gap-2 mb-3">
+                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+                  <span className="font-semibold text-sm text-amber-700 dark:text-amber-400">
+                    {lastResult.skippedCases.length} case{lastResult.skippedCases.length !== 1 ? "s" : ""} skipped — no rule matched
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground mb-2">
+                  These cases were not assigned. Enable the <strong>fallback round-robin</strong> toggle above and re-run to assign them automatically.
+                </p>
+                <div className="space-y-1.5">
+                  {lastResult.skippedCases.map((s) => (
+                    <div key={s.caseId} className="flex items-center gap-2 text-xs">
+                      <span className="font-mono text-muted-foreground w-14">#{s.caseId}</span>
+                      <span className="text-amber-700 dark:text-amber-400">{s.reason}</span>
+                    </div>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
       )}
     </div>
   );

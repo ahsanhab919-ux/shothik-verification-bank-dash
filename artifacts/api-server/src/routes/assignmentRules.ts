@@ -187,11 +187,17 @@ router.delete("/assignment-rules/:id", async (req, res): Promise<void> => {
   res.status(204).end();
 });
 
-export async function runAutoAssign(log?: { info: (obj: object, msg: string) => void }): Promise<{
+export async function runAutoAssign(
+  log?: { info: (obj: object, msg: string) => void },
+  options?: { enableFallback?: boolean }
+): Promise<{
   assigned: number;
   skipped: number;
   assignments: { caseId: number; officer: string; ruleName: string }[];
+  skippedCases: { caseId: number; reason: string }[];
 }> {
+  const enableFallback = options?.enableFallback ?? false;
+
   const [unassignedCases, rules] = await Promise.all([
     db
       .select()
@@ -205,14 +211,23 @@ export async function runAutoAssign(log?: { info: (obj: object, msg: string) => 
       .orderBy(asc(assignmentRulesTable.priority), asc(assignmentRulesTable.id)),
   ]);
 
-  if (unassignedCases.length === 0 || rules.length === 0) {
-    return { assigned: 0, skipped: unassignedCases.length, assignments: [] };
+  if (unassignedCases.length === 0) {
+    return { assigned: 0, skipped: 0, assignments: [], skippedCases: [] };
+  }
+
+  if (rules.length === 0 && !enableFallback) {
+    const skippedCases = unassignedCases.map((c) => ({
+      caseId: c.id,
+      reason: "no rules configured",
+    }));
+    return { assigned: 0, skipped: unassignedCases.length, assignments: [], skippedCases };
   }
 
   const officerNames = OFFICERS.map((o) => o.name);
   let roundRobinIndex = 0;
 
   const assignments: { caseId: number; officer: string; ruleName: string }[] = [];
+  const skippedCases: { caseId: number; reason: string }[] = [];
 
   for (const c of unassignedCases) {
     let matched = false;
@@ -254,6 +269,13 @@ export async function runAutoAssign(log?: { info: (obj: object, msg: string) => 
     }
 
     if (!matched) {
+      if (enableFallback) {
+        const officer = officerNames[roundRobinIndex % officerNames.length];
+        roundRobinIndex++;
+        assignments.push({ caseId: c.id, officer, ruleName: "(fallback round-robin)" });
+      } else {
+        skippedCases.push({ caseId: c.id, reason: "no rule matched" });
+      }
     }
   }
 
@@ -270,12 +292,13 @@ export async function runAutoAssign(log?: { info: (obj: object, msg: string) => 
 
   const result = {
     assigned: assignments.length,
-    skipped: unassignedCases.length - assignments.length,
+    skipped: skippedCases.length,
     assignments,
+    skippedCases,
   };
 
   log?.info(
-    { assigned: result.assigned, skipped: result.skipped },
+    { assigned: result.assigned, skipped: result.skipped, skippedCaseIds: skippedCases.map((s) => s.caseId) },
     "Auto-assign run complete"
   );
 
@@ -283,7 +306,9 @@ export async function runAutoAssign(log?: { info: (obj: object, msg: string) => 
 }
 
 router.post("/cases/auto-assign", async (req, res): Promise<void> => {
-  const result = await runAutoAssign(req.log);
+  const body = req.body as Record<string, unknown> | undefined;
+  const enableFallback = typeof body?.enableFallback === "boolean" ? body.enableFallback : false;
+  const result = await runAutoAssign(req.log, { enableFallback });
   res.json(result);
 });
 

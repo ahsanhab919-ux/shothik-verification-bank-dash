@@ -305,16 +305,27 @@ export interface AssignmentRuleUpdate {
   enabled?: boolean;
 }
 
+export interface AutoAssignRequest {
+  /** When true, cases that match no rule are assigned round-robin across all officers instead of being skipped */
+  enableFallback?: boolean;
+}
+
 export type AutoAssignResultAssignmentsItem = {
   caseId: number;
   officer: string;
   ruleName: string;
 };
 
+export type AutoAssignResultSkippedCasesItem = {
+  caseId: number;
+  reason: string;
+};
+
 export interface AutoAssignResult {
   assigned: number;
   skipped: number;
   assignments: AutoAssignResultAssignmentsItem[];
+  skippedCases: AutoAssignResultSkippedCasesItem[];
 }
 
 export type LogEntryLevel = typeof LogEntryLevel[keyof typeof LogEntryLevel];

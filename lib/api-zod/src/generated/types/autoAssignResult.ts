@@ -6,9 +6,11 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AutoAssignResultAssignmentsItem } from './autoAssignResultAssignmentsItem';
+import type { AutoAssignResultSkippedCasesItem } from './autoAssignResultSkippedCasesItem';
 
 export interface AutoAssignResult {
   assigned: number;
   skipped: number;
   assignments: AutoAssignResultAssignmentsItem[];
+  skippedCases: AutoAssignResultSkippedCasesItem[];
 }

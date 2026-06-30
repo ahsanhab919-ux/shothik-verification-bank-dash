@@ -487,6 +487,10 @@ export const DeleteAssignmentRuleResponse = zod.void()
 /**
  * @summary Run the assignment rules engine against all unassigned cases
  */
+export const RunAutoAssignBody = zod.object({
+  "enableFallback": zod.boolean().optional().describe('When true, cases that match no rule are assigned round-robin across all officers instead of being skipped')
+})
+
 export const RunAutoAssignResponse = zod.object({
   "assigned": zod.number(),
   "skipped": zod.number(),
@@ -494,6 +498,10 @@ export const RunAutoAssignResponse = zod.object({
   "caseId": zod.number(),
   "officer": zod.string(),
   "ruleName": zod.string()
+})),
+  "skippedCases": zod.array(zod.object({
+  "caseId": zod.number(),
+  "reason": zod.string()
 }))
 })
 

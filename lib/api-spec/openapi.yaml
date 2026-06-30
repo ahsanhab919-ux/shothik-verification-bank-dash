@@ -415,6 +415,11 @@ paths:
       operationId: runAutoAssign
       tags: [assignment-rules]
       summary: Run the assignment rules engine against all unassigned cases
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AutoAssignRequest"
       responses:
         "200":
           description: Auto-assign result
@@ -985,9 +990,16 @@ components:
         enabled:
           type: boolean
 
+    AutoAssignRequest:
+      type: object
+      properties:
+        enableFallback:
+          type: boolean
+          description: When true, cases that match no rule are assigned round-robin across all officers instead of being skipped
+
     AutoAssignResult:
       type: object
-      required: [assigned, skipped, assignments]
+      required: [assigned, skipped, assignments, skippedCases]
       properties:
         assigned:
           type: integer
@@ -1004,6 +1016,16 @@ components:
               officer:
                 type: string
               ruleName:
+                type: string
+        skippedCases:
+          type: array
+          items:
+            type: object
+            required: [caseId, reason]
+            properties:
+              caseId:
+                type: integer
+              reason:
                 type: string
 
     # ── Log ───────────────────────────────────────────────────────────────────
