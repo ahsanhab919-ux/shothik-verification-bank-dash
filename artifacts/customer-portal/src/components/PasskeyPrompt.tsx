@@ -2,10 +2,8 @@ import { useState } from "react";
 import { Fingerprint, Loader2, X, CheckCircle2 } from "lucide-react";
 import { startRegistration } from "@simplewebauthn/browser";
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-
 async function apiFetch(path: string, body: unknown) {
-  const res = await fetch(`${BASE}/api${path}`, {
+  const res = await fetch(`/api${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),

@@ -3,3 +3,4 @@
 - [SimpleWebAuthn v13 API changes](simplewebauthn-v13.md) — v13 restructured registrationInfo and verifyAuthenticationResponse; credential.id is Base64URLString not Uint8Array.
 - [Passkey RP config](passkey-rp-config.md) — rpID defaults to REPLIT_DEV_DOMAIN for dev; override with RELYING_PARTY_ID / RELYING_PARTY_ORIGIN for bank DMZ deployment.
 - [Orval generated hook options](orval-query-options.md) — Orval hooks need options as `{ query: { queryKey, refetchInterval } }` not `{ refetchInterval }` flat.
+- [Customer portal API routing bug](customer-portal-api-routing.md) — inline apiFetch in PasskeyPrompt/status.tsx must use `/api/...` not `${BASE_URL}/api/...`; the `/portal/api/...` path routes to the Vite server, not the API server.
