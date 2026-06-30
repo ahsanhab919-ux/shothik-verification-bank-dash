@@ -340,3 +340,138 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
     await contextA.close();
   });
 });
+
+test.describe("Bank dashboard — last-passkey revoke guard via Settings UI", () => {
+  /**
+   * Confirms the 409 last-passkey guard fires through the real Settings UI:
+   *   1. Register a passkey for an officer and sign in to obtain a session token.
+   *      The credential we register lives in this test's virtual authenticator,
+   *      so it is the one we sign in with — and the one we must KEEP.
+   *   2. Prune the officer down to exactly that one credential. Revoking ANY
+   *      credential invalidates every session for the officer (server-side), so
+   *      each delete is followed by a fresh sign-in. We only ever delete OTHER
+   *      credentials (left over from prior runs in the shared dev DB) and never
+   *      our own newest one, so the guard never trips during pruning and the
+   *      authenticator can always re-sign-in. This makes the test idempotent.
+   *   3. Open Settings, scope to the officer's own card, open the Revoke dialog
+   *      and confirm.
+   *   4. Assert the "Cannot revoke the last passkey" error is shown and the
+   *      credential is NOT removed (no optimistic delete on failure).
+   */
+  test("revoking the only remaining passkey shows the guard error and keeps the credential", async ({
+    page,
+  }) => {
+    const OFFICER = "Fatima Begum";
+    const apiBase = `${BASE}/api`;
+
+    await page.goto(`${DASHBOARD_BASE}/`);
+    await enableVirtualAuthenticator(page);
+
+    // Sign in with the resident credential and return the new session token.
+    // The "Sign in with Passkey" button is present both on the post-registration
+    // screen and on a cold login load, so this works for the first sign-in and
+    // every re-auth after a session-invalidating delete.
+    async function signInAndGetToken(): Promise<string> {
+      await page.getByRole("button", { name: /sign in with passkey/i }).click();
+      await expect(
+        page.getByRole("heading", { name: /command center/i })
+      ).toBeVisible({ timeout: 20_000 });
+      const token = await page.evaluate(
+        () => localStorage.getItem("shothik_session_token") ?? ""
+      );
+      expect(token).toBeTruthy();
+      return token;
+    }
+
+    // --- Step 1: Register a passkey (resident in the virtual authenticator) ---
+    await page.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
+    await page.getByRole("combobox").selectOption(OFFICER);
+    await page.getByRole("button", { name: /register passkey/i }).click();
+    await expect(
+      page.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
+    ).toBeVisible({ timeout: 15_000 });
+
+    let sessionToken = await signInAndGetToken();
+
+    // --- Step 2: Prune to exactly our newly registered credential ---
+    interface ApiCredential {
+      id: number;
+      officerName: string | null;
+      credentialId: string;
+      createdAt: string;
+    }
+
+    async function fetchOfficerCredentialIds(token: string): Promise<number[]> {
+      return page.evaluate(
+        async ({ apiBase, token, officer }: { apiBase: string; token: string; officer: string }) => {
+          const res = await fetch(`${apiBase}/auth/passkey/credentials`, {
+            headers: { "x-session-token": token },
+          });
+          const data = (await res.json()) as { credentials: ApiCredential[] };
+          return data.credentials
+            .filter((c) => c.officerName === officer)
+            .map((c) => c.id);
+        },
+        { apiBase, token, officer: OFFICER }
+      );
+    }
+
+    const ids = await fetchOfficerCredentialIds(sessionToken);
+    expect(ids.length).toBeGreaterThanOrEqual(1);
+    // Our just-registered credential has the highest auto-increment id; keep it.
+    const ourId = Math.max(...ids);
+    const staleIds = ids.filter((id) => id !== ourId);
+
+    for (const staleId of staleIds) {
+      // Deleting a credential is allowed while >1 remain (we keep ourId), but it
+      // invalidates the officer's session — so re-authenticate afterwards.
+      const status = await page.evaluate(
+        async ({ apiBase, token, id }: { apiBase: string; token: string; id: number }) => {
+          const res = await fetch(`${apiBase}/auth/passkey/credentials/${id}`, {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json", "x-session-token": token },
+          });
+          return res.status;
+        },
+        { apiBase, token: sessionToken, id: staleId }
+      );
+      expect(status).toBe(200);
+
+      // Session is now dead. Clear it, reload to the login page, sign in again.
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(`${DASHBOARD_BASE}/`);
+      sessionToken = await signInAndGetToken();
+    }
+
+    // Confirm exactly one credential remains for the officer.
+    const remaining = await fetchOfficerCredentialIds(sessionToken);
+    expect(remaining).toEqual([ourId]);
+
+    // --- Step 3: Open Settings, scoped to the officer's own card ---
+    await page.goto(`${DASHBOARD_BASE}/settings`);
+
+    // The current officer's group is the card containing their name; scope all
+    // interactions to it so other officers' credentials can't be targeted.
+    const officerCard = page.locator("div.rounded-xl", {
+      has: page.getByText(OFFICER, { exact: true }),
+    });
+    await expect(officerCard).toBeVisible({ timeout: 15_000 });
+    // The card's badge confirms the single-credential precondition.
+    await expect(officerCard.getByText(/^1 key$/)).toBeVisible({ timeout: 10_000 });
+
+    await officerCard.getByRole("button", { name: /revoke/i }).click();
+
+    // The dialog warns this is the only passkey — confirm anyway.
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog.getByText(/only passkey/i)).toBeVisible({ timeout: 5_000 });
+    await dialog.getByRole("button", { name: /^revoke$/i }).click();
+
+    // --- Step 4: Assert the guard error shows and the credential survives ---
+    await expect(
+      page.getByText(/cannot revoke the last passkey/i)
+    ).toBeVisible({ timeout: 10_000 });
+
+    // The credential must still be listed in the officer's card.
+    await expect(officerCard.getByRole("button", { name: /revoke/i })).toBeVisible();
+  });
+});

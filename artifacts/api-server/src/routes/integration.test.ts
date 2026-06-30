@@ -725,4 +725,260 @@ describe("Integration — cases & analytics routes against real DB schema", () =
       expect(res.status).toBe(404);
     });
   });
+
+  // ── Timeout-bound demonstration (#35) ─────────────────────────────────────
+
+  describe("per-test timeout is enforced (#35)", () => {
+    // The integration config sets an explicit, bounded testTimeout (10 s) so a
+    // hung DB query surfaces quickly with a clear "test timed out" message
+    // rather than dragging the suite. This test documents and verifies that
+    // mechanism: it sleeps past a deliberately tiny per-test timeout. It is
+    // skipped by default so CI stays green — un-skip it (or run with
+    // `--testNamePattern`) to confirm Vitest reports:
+    //   "Test timed out in 50ms."
+    // The third argument to `it` overrides the suite-level testTimeout for this
+    // single test.
+    it.skip(
+      "fails with a clear 'test timed out' message when a query exceeds the limit",
+      async () => {
+        // Simulate a stalled DB query that never returns inside the window.
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      },
+      50,
+    );
+  });
+
+  // ── Auto-assign engine: rule → assignment (#38) ───────────────────────────
+
+  describe("POST /api/cases/auto-assign — engine assigns case to the rule's target officer (#38)", () => {
+    // The integration tests already prove assignment-rule rows round-trip
+    // through the real schema. This suite closes the next gap: that the
+    // auto-assign ENGINE actually reads a matching rule and writes the target
+    // officer onto the case. A renamed column or a broken match branch would
+    // silently skip every case — this test fails loudly if assignment stops
+    // working end-to-end.
+    let ruleId: number;
+    let assignCaseId: number;
+    const TARGET_OFFICER = "Officer Foxtrot";
+
+    beforeAll(async () => {
+      // A fresh unassigned case for this run.
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Auto-Assign Engine Test User",
+          nidNumber: `${TEST_NID}_AUTOASSIGN`,
+          claimedAddress: "Khulna, Bangladesh",
+          loanAmount: 40000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(`auto-assign setup: POST /api/cases failed — ${caseRes.status}: ${JSON.stringify(caseRes.body)}`);
+      }
+      assignCaseId = caseRes.body.id as number;
+
+      // A catch_all rule that targets a specific officer — matches every
+      // unassigned case, so the case created above is guaranteed to be picked.
+      const ruleRes = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_TEST_AUTOASSIGN_RULE_${Date.now()}`,
+          conditionType: "catch_all",
+          targetOfficer: TARGET_OFFICER,
+          priority: 1,
+          enabled: true,
+        });
+      if (ruleRes.status !== 201) {
+        throw new Error(`auto-assign setup: POST /api/assignment-rules failed — ${ruleRes.status}: ${JSON.stringify(ruleRes.body)}`);
+      }
+      ruleId = ruleRes.body.id as number;
+    });
+
+    afterAll(async () => {
+      // Remove the catch_all rule so it does not assign every case for the
+      // later history suites running in the same shared schema.
+      if (ruleId != null) {
+        await request(app).delete(`/api/assignment-rules/${ruleId}`);
+      }
+    });
+
+    it("assigns the case to the officer named in the matching rule", async () => {
+      const res = await request(app)
+        .post("/api/cases/auto-assign")
+        .send({ triggeredBy: "int-test-38" });
+
+      expect(res.status).toBe(200);
+      expect(res.body.assigned).toBeGreaterThanOrEqual(1);
+
+      // The case must now be assigned to the rule's target officer — read back
+      // through GET so the assertion exercises the real SELECT path.
+      const getRes = await request(app).get(`/api/cases/${assignCaseId}`);
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.assignedOfficer).toBe(TARGET_OFFICER);
+    });
+  });
+
+  // ── Auto-assign run history persistence (#39) ─────────────────────────────
+
+  describe("GET /api/cases/auto-assign/history — mixed assigned + skipped run is recorded (#39)", () => {
+    // A run that both assigns some cases and skips others must persist a single
+    // history row whose counts match what the engine returned. A regression in
+    // persistAndReturn (wrong counts, dropped row) would silently lose the
+    // audit trail — this test compares the stored row against the engine's own
+    // response.
+    let ruleId: number;
+
+    beforeAll(async () => {
+      // High-loan case → matched by the rule below.
+      const matchRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "History Matched User",
+          nidNumber: `${TEST_NID}_HIST_MATCH`,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 500000,
+        });
+      if (matchRes.status !== 201) {
+        throw new Error(`history-mixed setup: matched case failed — ${matchRes.status}`);
+      }
+
+      // Low-loan case → NOT matched by the rule below, so it is skipped.
+      const skipRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "History Skipped User",
+          nidNumber: `${TEST_NID}_HIST_SKIP`,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 1000,
+        });
+      if (skipRes.status !== 201) {
+        throw new Error(`history-mixed setup: skipped case failed — ${skipRes.status}`);
+      }
+
+      // Only matches loans ≥ 100000 → guarantees at least one assigned and one
+      // skipped case in the same run.
+      const ruleRes = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_TEST_HIST_RULE_${Date.now()}`,
+          conditionType: "loan_amount_gte",
+          conditionValue: "100000",
+          targetOfficer: "Officer Golf",
+          priority: 1,
+          enabled: true,
+        });
+      if (ruleRes.status !== 201) {
+        throw new Error(`history-mixed setup: rule failed — ${ruleRes.status}: ${JSON.stringify(ruleRes.body)}`);
+      }
+      ruleId = ruleRes.body.id as number;
+    });
+
+    afterAll(async () => {
+      if (ruleId != null) {
+        await request(app).delete(`/api/assignment-rules/${ruleId}`);
+      }
+    });
+
+    it("records a run whose assignedCount, skippedCount and triggeredBy match the engine result", async () => {
+      const TRIGGER = "int-test-39-mixed";
+      const runRes = await request(app)
+        .post("/api/cases/auto-assign")
+        .send({ triggeredBy: TRIGGER });
+      expect(runRes.status).toBe(200);
+
+      const { assigned, skipped } = runRes.body as { assigned: number; skipped: number };
+      // Both arms of the run must have fired.
+      expect(assigned).toBeGreaterThanOrEqual(1);
+      expect(skipped).toBeGreaterThanOrEqual(1);
+
+      const histRes = await request(app).get("/api/cases/auto-assign/history?limit=20");
+      expect(histRes.status).toBe(200);
+      expect(Array.isArray(histRes.body)).toBe(true);
+
+      // History is ordered most-recent-first, so our run is at index 0.
+      const latest = histRes.body[0] as {
+        triggeredBy: string;
+        assignedCount: number;
+        skippedCount: number;
+      };
+      expect(latest.triggeredBy).toBe(TRIGGER);
+      expect(latest.assignedCount).toBe(assigned);
+      expect(latest.skippedCount).toBe(skipped);
+    });
+  });
+
+  describe("GET /api/cases/auto-assign/history — early-return paths still persist a run (#39)", () => {
+    // The two early-return branches of runAutoAssign (no unassigned cases / no
+    // rules configured) must each still write a history row. Without coverage,
+    // a refactor could `return` before persisting and silently drop these runs
+    // from the audit trail.
+
+    it("persists a run with zero counts when there are no unassigned cases", async () => {
+      // Drain every unassigned case with a temporary catch_all rule so the
+      // next run hits the "no unassigned cases" branch.
+      const drainRule = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_TEST_DRAIN_RULE_${Date.now()}`,
+          conditionType: "catch_all",
+          targetOfficer: "Officer Hotel",
+          priority: 1,
+          enabled: true,
+        });
+      expect(drainRule.status).toBe(201);
+      const drainRuleId = drainRule.body.id as number;
+
+      await request(app).post("/api/cases/auto-assign").send({ triggeredBy: "int-test-39-drain" });
+      // Remove the rule so the empty-case run isn't influenced by it.
+      await request(app).delete(`/api/assignment-rules/${drainRuleId}`);
+
+      const TRIGGER = "int-test-39-no-cases";
+      const runRes = await request(app)
+        .post("/api/cases/auto-assign")
+        .send({ triggeredBy: TRIGGER });
+      expect(runRes.status).toBe(200);
+      expect(runRes.body.assigned).toBe(0);
+      expect(runRes.body.skipped).toBe(0);
+
+      const histRes = await request(app).get("/api/cases/auto-assign/history?limit=20");
+      expect(histRes.status).toBe(200);
+      const latest = histRes.body[0] as { triggeredBy: string; assignedCount: number; skippedCount: number };
+      expect(latest.triggeredBy).toBe(TRIGGER);
+      expect(latest.assignedCount).toBe(0);
+      expect(latest.skippedCount).toBe(0);
+    });
+
+    it("persists a run that skips every case when no rules are configured", async () => {
+      // Remove all rules so the engine hits the "no rules configured" branch.
+      const existing = await request(app).get("/api/assignment-rules");
+      for (const rule of existing.body as { id: number }[]) {
+        await request(app).delete(`/api/assignment-rules/${rule.id}`);
+      }
+
+      // Insert one fresh unassigned case so there is something to skip.
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "No-Rules Skip User",
+          nidNumber: `${TEST_NID}_NORULES`,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 20000,
+        });
+      expect(caseRes.status).toBe(201);
+
+      const TRIGGER = "int-test-39-no-rules";
+      const runRes = await request(app)
+        .post("/api/cases/auto-assign")
+        .send({ triggeredBy: TRIGGER });
+      expect(runRes.status).toBe(200);
+      expect(runRes.body.assigned).toBe(0);
+      expect(runRes.body.skipped).toBeGreaterThanOrEqual(1);
+
+      const histRes = await request(app).get("/api/cases/auto-assign/history?limit=20");
+      expect(histRes.status).toBe(200);
+      const latest = histRes.body[0] as { triggeredBy: string; assignedCount: number; skippedCount: number };
+      expect(latest.triggeredBy).toBe(TRIGGER);
+      expect(latest.assignedCount).toBe(0);
+      expect(latest.skippedCount).toBe(runRes.body.skipped);
+    });
+  });
 });
