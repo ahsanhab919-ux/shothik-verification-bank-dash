@@ -123,10 +123,14 @@ function buildCreateTableSql(table: PgTable, schemaName: string): string {
 //   GET  /api/analytics                → casesTable (raw SQL)
 //   POST /api/cases/:id/appeals        → appealsTable + notificationsTable (fire-and-forget)
 //   PATCH /api/appeals/:id/review      → appealsTable + notificationsTable (fire-and-forget)
+//   POST /api/assignment-rules         → assignmentRulesTable
+//   GET  /api/assignment-rules         → assignmentRulesTable
+//   DELETE /api/assignment-rules/:id   → assignmentRulesTable
 const TABLES: PgTable[] = [
   schema.casesTable,
   schema.notificationsTable,
   schema.appealsTable,
+  schema.assignmentRulesTable,
 ];
 
 // ── Lifecycle ─────────────────────────────────────────────────────────────────

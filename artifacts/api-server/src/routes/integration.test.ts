@@ -11,7 +11,7 @@
  * If DATABASE_URL is not set, the globalSetup fails with an explicit error
  * before any test runs.  There is no silent-skip mode.
  */
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import request from "supertest";
 import { buildApp } from "../test-utils/app.js";
 
@@ -366,6 +366,141 @@ describe("Integration — cases & analytics routes against real DB schema", () =
           expect(typeof entry[key]).toBe("number");
         }
       }
+    });
+  });
+
+  // ── Assignment-rules schema round-trip ────────────────────────────────────
+
+  describe("POST + GET + DELETE /api/assignment-rules — schema column canary", () => {
+    // This suite is the canary for the assignmentRulesTable schema.  If any
+    // column is renamed (e.g. conditionType → condition_kind, targetOfficer →
+    // assigned_officer, priority → rule_priority) the insert or select will
+    // throw a real Postgres error — something the mocked smoke tests cannot
+    // catch.  The rule is deleted in afterAll so it does not pollute the
+    // auto-assign engine for other tests running in the same schema.
+
+    let createdRuleId: number;
+
+    const RULE_PAYLOAD = {
+      name: `INT_TEST_RULE_${Date.now()}`,
+      conditionType: "loan_amount_gte",
+      conditionValue: "50000",
+      targetOfficer: "Officer Alpha",
+      priority: 5,
+      enabled: true,
+    };
+
+    beforeAll(async () => {
+      const res = await request(app)
+        .post("/api/assignment-rules")
+        .send(RULE_PAYLOAD);
+
+      if (res.status !== 201) {
+        throw new Error(
+          `assignment-rules setup: POST /api/assignment-rules failed — status ${res.status}: ${JSON.stringify(res.body)}`,
+        );
+      }
+      createdRuleId = res.body.id as number;
+    });
+
+    afterAll(async () => {
+      if (createdRuleId != null) {
+        await request(app).delete(`/api/assignment-rules/${createdRuleId}`);
+      }
+    });
+
+    it("POST returns 201 with all assignmentRulesTable columns populated correctly", async () => {
+      const res = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_TEST_RULE_SHAPE_${Date.now()}`,
+          conditionType: "catch_all",
+          conditionValue: null,
+          targetOfficer: "Officer Beta",
+          priority: 10,
+          enabled: false,
+        });
+
+      expect(res.status).toBe(201);
+
+      // Every column in assignmentRulesTable must round-trip correctly.
+      // A renamed column causes the ORM insert to fail or return undefined,
+      // which surfaces as a 500 or a missing field here.
+      expect(res.body).toMatchObject({
+        id: expect.any(Number),
+        name: expect.any(String),
+        conditionType: "catch_all",
+        conditionValue: null,
+        targetOfficer: "Officer Beta",
+        priority: 10,
+        enabled: false,
+        createdAt: expect.any(String),
+      });
+
+      // Clean up the extra rule created by this test.
+      await request(app).delete(`/api/assignment-rules/${res.body.id as number}`);
+    });
+
+    it("GET /api/assignment-rules returns the created rule with the full expected shape", async () => {
+      // This exercises the SELECT path — a renamed column causes Drizzle to
+      // return undefined/null for that field, causing the assertion to fail.
+      const res = await request(app).get("/api/assignment-rules");
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body)).toBe(true);
+
+      const found = (res.body as Record<string, unknown>[]).find(
+        (r) => r.id === createdRuleId,
+      );
+      expect(found).toBeDefined();
+
+      // Verify every serialized field — this is the schema drift canary.
+      expect(found).toMatchObject({
+        id: createdRuleId,
+        name: RULE_PAYLOAD.name,
+        conditionType: "loan_amount_gte",
+        conditionValue: "50000",
+        targetOfficer: "Officer Alpha",
+        priority: 5,
+        enabled: true,
+        createdAt: expect.any(String),
+      });
+
+      // createdAt must be a valid ISO-8601 timestamp.
+      expect(new Date(found!.createdAt as string).toISOString()).toBe(
+        found!.createdAt,
+      );
+    });
+
+    it("DELETE /api/assignment-rules/:id returns 204 and the rule is gone", async () => {
+      // Create a throwaway rule to delete so the afterAll cleanup still has
+      // the main rule available.
+      const createRes = await request(app)
+        .post("/api/assignment-rules")
+        .send({
+          name: `INT_TEST_RULE_DELETE_${Date.now()}`,
+          conditionType: "round_robin",
+          priority: 99,
+        });
+      expect(createRes.status).toBe(201);
+      const throwawayId = createRes.body.id as number;
+
+      const deleteRes = await request(app).delete(
+        `/api/assignment-rules/${throwawayId}`,
+      );
+      expect(deleteRes.status).toBe(204);
+
+      // Confirm the rule no longer appears in the list.
+      const listRes = await request(app).get("/api/assignment-rules");
+      expect(listRes.status).toBe(200);
+      const stillPresent = (listRes.body as Record<string, unknown>[]).find(
+        (r) => r.id === throwawayId,
+      );
+      expect(stillPresent).toBeUndefined();
+    });
+
+    it("DELETE /api/assignment-rules/:id returns 404 for a non-existent rule", async () => {
+      const res = await request(app).delete("/api/assignment-rules/999999999");
+      expect(res.status).toBe(404);
     });
   });
 });
