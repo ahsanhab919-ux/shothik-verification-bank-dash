@@ -512,6 +512,29 @@ describe("PATCH /api/appeals/:id/review", () => {
     expect(res.status).toBe(404);
   });
 
+  it("returns 409 when the appeal is already resolved (double-review guard)", async () => {
+    // Simulate an appeal that has already been reviewed (status = "upheld").
+    // This covers both the second-officer race and the client-side retry scenario.
+    const resolvedAppeal = { ...SAMPLE_APPEAL, status: "upheld", reviewedBy: "officer_b" };
+    mockSelect.mockReturnValue(makeFluentSelect([resolvedAppeal]));
+    const res = await request(app)
+      .patch("/api/appeals/1/review")
+      .send({ status: "dismissed", reviewedBy: "officer_c" });
+    expect(res.status).toBe(409);
+    // The error message must clearly state the appeal can't be reviewed again.
+    expect(res.body.error).toMatch(/already|no longer/i);
+  });
+
+  it("returns 409 when a dismissed appeal is retried (double-review guard)", async () => {
+    const resolvedAppeal = { ...SAMPLE_APPEAL, status: "dismissed", reviewedBy: "officer_b" };
+    mockSelect.mockReturnValue(makeFluentSelect([resolvedAppeal]));
+    const res = await request(app)
+      .patch("/api/appeals/1/review")
+      .send({ status: "upheld", reviewedBy: "officer_c" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatch(/already|no longer/i);
+  });
+
   it("returns 403 when reviewer is the appealing officer", async () => {
     mockSelect.mockReturnValue(makeFluentSelect([SAMPLE_APPEAL]));
     const res = await request(app)

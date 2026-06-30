@@ -234,6 +234,101 @@ describe("Integration — cases & analytics routes against real DB schema", () =
     });
   });
 
+  // ── Appeals double-review guard (409) ────────────────────────────────────
+
+  describe("PATCH /api/appeals/:id/review — double-review block", () => {
+    let appealId: number;
+    const FIRST_REVIEWER = "Officer Gamma";
+    const SECOND_REVIEWER = "Officer Delta";
+
+    beforeAll(async () => {
+      // Create a fresh case for this suite.
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Double-Review Test User",
+          nidNumber: `${TEST_NID}_DOUBLEREVIEW`,
+          claimedAddress: "Rajshahi, Bangladesh",
+          loanAmount: 15000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(
+          `double-review setup: POST /api/cases failed — ${caseRes.status}: ${JSON.stringify(caseRes.body)}`,
+        );
+      }
+      const appealCaseId = caseRes.body.id as number;
+
+      // Move case to rejected so an appeal can be submitted.
+      const rejectRes = await request(app)
+        .patch(`/api/cases/${appealCaseId}`)
+        .send({ status: "rejected" });
+      if (rejectRes.status !== 200) {
+        throw new Error(
+          `double-review setup: PATCH status rejected failed — ${rejectRes.status}: ${JSON.stringify(rejectRes.body)}`,
+        );
+      }
+
+      // Submit an appeal as a third officer (different from both reviewers).
+      const appealRes = await request(app)
+        .post(`/api/cases/${appealCaseId}/appeals`)
+        .send({
+          appealingOfficer: "Officer Echo",
+          reason: "Verification data was incomplete at the time of review.",
+        });
+      if (appealRes.status !== 201) {
+        throw new Error(
+          `double-review setup: POST appeal failed — ${appealRes.status}: ${JSON.stringify(appealRes.body)}`,
+        );
+      }
+      appealId = appealRes.body.id as number;
+
+      // Submit the first review so the appeal is no longer pending.
+      const firstReview = await request(app)
+        .patch(`/api/appeals/${appealId}/review`)
+        .send({
+          status: "upheld",
+          reviewedBy: FIRST_REVIEWER,
+          reviewNote: "First legitimate review.",
+        });
+      if (firstReview.status !== 200) {
+        throw new Error(
+          `double-review setup: first review failed — ${firstReview.status}: ${JSON.stringify(firstReview.body)}`,
+        );
+      }
+    });
+
+    it("returns 409 when the same appeal is submitted for review a second time", async () => {
+      const res = await request(app)
+        .patch(`/api/appeals/${appealId}/review`)
+        .send({
+          status: "dismissed",
+          reviewedBy: SECOND_REVIEWER,
+          reviewNote: "Trying to override the first decision.",
+        });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+      // The error message must clearly indicate the appeal is already resolved.
+      expect(res.body.error as string).toMatch(/already|no longer/i);
+    });
+
+    it("network-retry scenario: same reviewer submitting again also gets 409", async () => {
+      // Simulates a client-side retry (e.g. after a timeout where the first
+      // request actually succeeded).  The guard must fire regardless of who
+      // is retrying.
+      const res = await request(app)
+        .patch(`/api/appeals/${appealId}/review`)
+        .send({
+          status: "upheld",
+          reviewedBy: FIRST_REVIEWER,
+          reviewNote: "Retry after network timeout.",
+        });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+    });
+  });
+
   // ── Appeals self-review guard ─────────────────────────────────────────────
 
   describe("PATCH /api/appeals/:id/review — self-review block", () => {
