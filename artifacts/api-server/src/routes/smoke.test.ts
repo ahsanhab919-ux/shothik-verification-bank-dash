@@ -340,6 +340,28 @@ describe("PATCH /api/cases/:id", () => {
     expect(res.body.status).toBe("approved");
     expect(typeof res.body.updatedAt).toBe("string");
   });
+
+  it("returns 400 when agentNotes contains an entry missing required fields (#33)", async () => {
+    // A note missing `severity` and `timestamp` must be rejected by Zod before
+    // reaching the DB.  Without agentNotes Zod validation, this would silently
+    // store a malformed JSONB entry.
+    const res = await request(app).patch("/api/cases/1").send({
+      agentNotes: [{ agent: "GPS_VERIFIER", message: "Missing severity and timestamp" }],
+    });
+    expect(res.status).toBe(400);
+  });
+
+  it("returns 400 when an agentNote has an invalid severity value (#33)", async () => {
+    const res = await request(app).patch("/api/cases/1").send({
+      agentNotes: [{
+        agent: "GPS_VERIFIER",
+        timestamp: new Date().toISOString(),
+        severity: "critical",
+        message: "Unknown severity level",
+      }],
+    });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe("GET /api/appeals", () => {

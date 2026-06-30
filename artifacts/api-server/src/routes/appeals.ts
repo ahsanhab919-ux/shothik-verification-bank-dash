@@ -48,6 +48,15 @@ router.post("/cases/:id/appeals", async (req, res): Promise<void> => {
   if (!caseRow) { res.status(404).json({ error: "Case not found" }); return; }
   if (caseRow.status !== "rejected") { res.status(400).json({ error: "Appeals can only be submitted for rejected cases" }); return; }
 
+  const [existingAppeal] = await db
+    .select()
+    .from(appealsTable)
+    .where(and(eq(appealsTable.caseId, caseId), eq(appealsTable.appealingOfficer, appealingOfficer)));
+  if (existingAppeal) {
+    res.status(409).json({ error: "An appeal from this officer for this case already exists" });
+    return;
+  }
+
   const [row] = await db
     .insert(appealsTable)
     .values({ caseId, appealingOfficer, reason, status: "pending" })

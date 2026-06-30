@@ -5,7 +5,7 @@ import {
   generateAuthenticationOptions,
   verifyAuthenticationResponse,
 } from "@simplewebauthn/server";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db, passkeyCredentialsTable, sessionsTable } from "@workspace/db";
 import { randomBytes } from "crypto";
 import {
@@ -357,6 +357,14 @@ router.delete("/auth/passkey/credentials/:id", async (req, res): Promise<void> =
   }
 
   await db.delete(passkeyCredentialsTable).where(eq(passkeyCredentialsTable.id, id));
+
+  // Invalidate all active sessions for the officer whose credential was revoked.
+  // This prevents a revoked officer from continuing to use an existing session token.
+  if (cred.officerName) {
+    await db
+      .delete(sessionsTable)
+      .where(sql`step_data->>'officerName' = ${cred.officerName}`);
+  }
 
   req.log.info(
     { credentialDbId: id, targetOfficer: cred.officerName, revokedBy: officer.officerName },

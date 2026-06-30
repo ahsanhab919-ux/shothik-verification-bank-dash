@@ -314,6 +314,133 @@ describe("Integration — cases & analytics routes against real DB schema", () =
     });
   });
 
+  // ── Appeals duplicate-submission guard (#31) ──────────────────────────────
+
+  describe("POST /api/cases/:id/appeals — duplicate-appeal guard", () => {
+    const DUP_OFFICER = "Officer Alpha";
+    let dupCaseId: number;
+
+    beforeAll(async () => {
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Duplicate Appeal Test User",
+          nidNumber: `${TEST_NID}_DUPAPPEAL`,
+          claimedAddress: "Dhaka, Bangladesh",
+          loanAmount: 15000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(`duplicate-appeal setup: POST /api/cases failed — ${caseRes.status}: ${JSON.stringify(caseRes.body)}`);
+      }
+      dupCaseId = caseRes.body.id as number;
+
+      const rejectRes = await request(app)
+        .patch(`/api/cases/${dupCaseId}`)
+        .send({ status: "rejected" });
+      if (rejectRes.status !== 200) {
+        throw new Error(`duplicate-appeal setup: PATCH status rejected failed — ${rejectRes.status}`);
+      }
+
+      // First appeal — must succeed.
+      const firstRes = await request(app)
+        .post(`/api/cases/${dupCaseId}/appeals`)
+        .send({ appealingOfficer: DUP_OFFICER, reason: "The rejection was based on incomplete information." });
+      if (firstRes.status !== 201) {
+        throw new Error(`duplicate-appeal setup: first appeal failed — ${firstRes.status}: ${JSON.stringify(firstRes.body)}`);
+      }
+    });
+
+    it("returns 409 when the same officer submits a second appeal for the same case", async () => {
+      const res = await request(app)
+        .post(`/api/cases/${dupCaseId}/appeals`)
+        .send({ appealingOfficer: DUP_OFFICER, reason: "The rejection was based on incomplete information." });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+    });
+  });
+
+  // ── Appeals already-reviewed guard (#31) ──────────────────────────────────
+
+  describe("PATCH /api/appeals/:id/review — already-reviewed guard", () => {
+    let reviewedAppealId: number;
+    const OFFICER_A = "Officer Alpha";
+    const OFFICER_B = "Officer Beta";
+
+    beforeAll(async () => {
+      const caseRes = await request(app)
+        .post("/api/cases")
+        .send({
+          applicantName: "Reviewed Appeal Test User",
+          nidNumber: `${TEST_NID}_REVAPPEAL`,
+          claimedAddress: "Chittagong, Bangladesh",
+          loanAmount: 25000,
+        });
+      if (caseRes.status !== 201) {
+        throw new Error(`reviewed-appeal setup: POST /api/cases failed — ${caseRes.status}`);
+      }
+      const reviewCaseId = caseRes.body.id as number;
+
+      await request(app).patch(`/api/cases/${reviewCaseId}`).send({ status: "rejected" });
+
+      const appealRes = await request(app)
+        .post(`/api/cases/${reviewCaseId}/appeals`)
+        .send({ appealingOfficer: OFFICER_A, reason: "The rejection was based on incomplete information." });
+      if (appealRes.status !== 201) {
+        throw new Error(`reviewed-appeal setup: POST appeal failed — ${appealRes.status}: ${JSON.stringify(appealRes.body)}`);
+      }
+      reviewedAppealId = appealRes.body.id as number;
+
+      // First review — must succeed.
+      const reviewRes = await request(app)
+        .patch(`/api/appeals/${reviewedAppealId}/review`)
+        .send({ status: "dismissed", reviewedBy: OFFICER_B, reviewNote: "Evidence was sufficient." });
+      if (reviewRes.status !== 200) {
+        throw new Error(`reviewed-appeal setup: first review failed — ${reviewRes.status}: ${JSON.stringify(reviewRes.body)}`);
+      }
+    });
+
+    it("returns 409 when trying to review an already-reviewed appeal", async () => {
+      const res = await request(app)
+        .patch(`/api/appeals/${reviewedAppealId}/review`)
+        .send({ status: "upheld", reviewedBy: OFFICER_B, reviewNote: "Changing my mind." });
+
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: expect.any(String) });
+    });
+  });
+
+  // ── layerScores JSONB key canary (#32) ────────────────────────────────────
+
+  describe("PATCH /api/cases/:id + GET /api/cases/:id — layerScores JSONB key canary", () => {
+    // If a developer renames a layerScores key (e.g. `gps` → `gpsLayer`), the
+    // JSONB column stores the new name silently and any consumer relying on the
+    // old key name receives `undefined`.  This test PATCHes a known layerScores
+    // payload and asserts the exact key names survive the DB round-trip, making
+    // any key rename visible as a test failure before it reaches production.
+
+    it("layerScores keys survive a PATCH → GET round-trip through the real JSONB column", async () => {
+      const knownScores = {
+        gps: { score: 85, status: "pass", details: { inBangladesh: true, lat: 23.8, lng: 90.4 } },
+        ipGeo: { score: 72, status: "pass", details: { ipCountry: "BD", ipCity: "Dhaka", note: "IP matches claimed address" } },
+      };
+
+      const patchRes = await request(app)
+        .patch(`/api/cases/${createdCaseId}`)
+        .send({ layerScores: knownScores });
+      expect(patchRes.status).toBe(200);
+
+      const getRes = await request(app).get(`/api/cases/${createdCaseId}`);
+      expect(getRes.status).toBe(200);
+
+      const { layerScores } = getRes.body as { layerScores: Record<string, unknown> };
+      // Key-name canary: both `gps` and `ipGeo` must survive the round-trip.
+      expect(layerScores).toHaveProperty("gps");
+      expect(layerScores).toHaveProperty("ipGeo");
+      expect((layerScores.gps as Record<string, unknown>).score).toBe(85);
+    });
+  });
+
   // ── GET /api/analytics ───────────────────────────────────────────────────
 
   describe("GET /api/analytics", () => {

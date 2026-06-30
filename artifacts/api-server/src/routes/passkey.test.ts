@@ -101,6 +101,7 @@ vi.mock("@workspace/db", () => ({
 vi.mock("drizzle-orm", () => ({
   eq: vi.fn((col: unknown, val: unknown) => ({ col, val, op: "eq" })),
   lt: vi.fn((col: unknown, val: unknown) => ({ col, val, op: "lt" })),
+  sql: vi.fn(),
 }));
 
 vi.mock("../lib/challengeStore.js", () => ({
