@@ -15,7 +15,55 @@ const router: IRouter = Router();
 
 const BD_BOUNDS = { latMin: 20.59, latMax: 26.64, lngMin: 88.01, lngMax: 92.68 };
 
-function computeGpsLayerScore(lat: number, lng: number, accuracy: number | null) {
+async function reverseGeocode(lat: number, lng: number): Promise<{ district: string | null; division: string | null }> {
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&zoom=10&accept-language=en`;
+    const resp = await fetch(url, {
+      headers: { "User-Agent": "Shothik-Verification/1.0 (contact@shothik.app)" },
+      signal: AbortSignal.timeout(6000),
+    });
+    if (!resp.ok) return { district: null, division: null };
+    const data = await resp.json() as { address?: Record<string, string> };
+    const addr = data.address ?? {};
+    const district = addr.county ?? addr.district ?? addr.state_district ?? null;
+    const division = addr.state ?? null;
+    return { district, division };
+  } catch {
+    return { district: null, division: null };
+  }
+}
+
+function normalizePlace(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/\s+district\s*$/i, "")
+    .replace(/\s+zila\s*$/i, "")
+    .replace(/\s+sadar\s*$/i, "")
+    .replace(/[^a-z0-9\u0980-\u09ff ]/g, "")
+    .trim();
+}
+
+function districtMatchScore(claimedAddress: string, geocodedDistrict: string | null): {
+  matched: boolean | null;
+  claimedTokens: string[];
+  geocodedDistrict: string | null;
+} {
+  if (!geocodedDistrict) return { matched: null, claimedTokens: [], geocodedDistrict: null };
+
+  const geocodedNorm = normalizePlace(geocodedDistrict);
+  const claimedTokens = claimedAddress
+    .split(",")
+    .map((p) => normalizePlace(p.trim()))
+    .filter(Boolean);
+
+  const matched = claimedTokens.some(
+    (token) => token.includes(geocodedNorm) || geocodedNorm.includes(token)
+  );
+
+  return { matched, claimedTokens, geocodedDistrict };
+}
+
+async function computeGpsLayerScore(lat: number, lng: number, accuracy: number | null, claimedAddress: string) {
   const inBangladesh =
     lat >= BD_BOUNDS.latMin && lat <= BD_BOUNDS.latMax &&
     lng >= BD_BOUNDS.lngMin && lng <= BD_BOUNDS.lngMax;
@@ -24,14 +72,45 @@ function computeGpsLayerScore(lat: number, lng: number, accuracy: number | null)
     return {
       status: "fail" as const,
       score: 0,
-      details: { inBangladesh: false, lat, lng, accuracyMeters: accuracy },
+      details: { inBangladesh: false, lat, lng, accuracyMeters: accuracy, districtMatch: null },
     };
   }
 
   const acc = accuracy ?? 999;
-  if (acc <= 50) return { status: "pass" as const, score: 92, details: { inBangladesh: true, lat, lng, accuracyMeters: acc } };
-  if (acc <= 150) return { status: "pass" as const, score: 74, details: { inBangladesh: true, lat, lng, accuracyMeters: acc } };
-  return { status: "review" as const, score: 50, details: { inBangladesh: true, lat, lng, accuracyMeters: acc, note: "Low accuracy — manual review recommended" } };
+  let baseScore = acc <= 50 ? 92 : acc <= 150 ? 74 : 50;
+  let baseStatus: "pass" | "review" = acc <= 150 ? "pass" : "review";
+
+  const geo = await reverseGeocode(lat, lng);
+  const { matched, claimedTokens, geocodedDistrict } = districtMatchScore(claimedAddress, geo.district);
+
+  let finalScore = baseScore;
+  let finalStatus = baseStatus;
+  let districtNote: string | undefined;
+
+  if (matched === true) {
+    finalScore = Math.min(95, baseScore + 8);
+    districtNote = `GPS district "${geo.district}" matches claimed address`;
+  } else if (matched === false) {
+    finalScore = Math.max(0, baseScore - 25);
+    finalStatus = "review";
+    districtNote = `GPS district "${geo.district}" does NOT match claimed address tokens [${claimedTokens.join(", ")}] — manual review required`;
+  }
+
+  return {
+    status: finalStatus,
+    score: finalScore,
+    details: {
+      inBangladesh: true,
+      lat,
+      lng,
+      accuracyMeters: acc,
+      geocodedDistrict,
+      geocodedDivision: geo.division,
+      districtMatch: matched,
+      ...(districtNote ? { districtNote } : {}),
+      ...(acc > 150 ? { note: "Low GPS accuracy — manual review recommended" } : {}),
+    },
+  };
 }
 
 router.get("/cases", async (req, res): Promise<void> => {
@@ -80,17 +159,19 @@ router.post("/cases", async (req, res): Promise<void> => {
   let trustScore = 0;
 
   if (gpsLat != null && gpsLng != null) {
-    const gpsScore = computeGpsLayerScore(gpsLat, gpsLng, gpsAccuracy ?? null);
+    const gpsScore = await computeGpsLayerScore(gpsLat, gpsLng, gpsAccuracy ?? null, claimedAddress);
     layerScores.gps = gpsScore;
     trustScore = Math.max(trustScore, gpsScore.score);
+    const details = gpsScore.details as Record<string, unknown>;
+    const districtNote = typeof details.districtNote === "string" ? ` ${details.districtNote}` : "";
     agentNotes.push({
       agent: "GPS_VERIFIER",
       timestamp: new Date().toISOString(),
       severity: gpsScore.status === "fail" ? "error" : gpsScore.status === "review" ? "warning" : "info",
       message: gpsScore.status === "pass"
-        ? `GPS fix confirmed inside Bangladesh (accuracy: ${gpsAccuracy ?? "?"}m)`
+        ? `GPS confirmed inside Bangladesh (accuracy: ${gpsAccuracy ?? "?"}m).${districtNote}`
         : gpsScore.status === "review"
-        ? `GPS in Bangladesh but low accuracy (${gpsAccuracy ?? "?"}m) — manual review recommended`
+        ? `GPS in Bangladesh but flagged for review (accuracy: ${gpsAccuracy ?? "?"}m).${districtNote}`
         : "GPS coordinates fall outside Bangladesh boundary — flagged for review",
     });
   } else {
