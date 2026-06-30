@@ -10,6 +10,7 @@ import appealsRouter from "./appeals";
 import notificationsRouter from "./notifications";
 import analyticsRouter from "./analytics";
 import passkeyRouter from "./passkey";
+import storageRouter from "./storage";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(logsRouter);
 router.use(notificationsRouter);
 router.use(analyticsRouter);
 router.use(passkeyRouter);
+router.use(storageRouter);
 
 export default router;

@@ -25,6 +25,8 @@ interface LocationData {
 interface PhotoData {
   dataUrl: string | null;
   capturing: boolean;
+  objectPath: string | null;
+  uploadStatus: "idle" | "uploading" | "done" | "error";
 }
 
 const LOAN_OPTIONS = [
@@ -105,7 +107,7 @@ export default function Apply() {
   const [passkeyDone, setPasskeyDone] = useState(false);
 
   const [location, setLocation] = useState<LocationData>({ lat: null, lng: null, accuracy: null, status: "idle" });
-  const [photo, setPhoto] = useState<PhotoData>({ dataUrl: null, capturing: false });
+  const [photo, setPhoto] = useState<PhotoData>({ dataUrl: null, capturing: false, objectPath: null, uploadStatus: "idle" });
   const [createdCase, setCreatedCase] = useState<{ id: number; layerScores?: Record<string, unknown> } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -241,12 +243,26 @@ export default function Apply() {
     const raw = canvas.toDataURL("image/jpeg", 0.9);
     const compressed = await compressPhoto(raw);
     stopCamera();
-    setPhoto({ dataUrl: compressed, capturing: false });
+    setPhoto({ dataUrl: compressed, capturing: false, objectPath: null, uploadStatus: "idle" });
   }, [stopCamera]);
 
   const retakePhoto = useCallback(() => {
-    setPhoto({ dataUrl: null, capturing: false });
+    setPhoto({ dataUrl: null, capturing: false, objectPath: null, uploadStatus: "idle" });
   }, []);
+
+  async function uploadPhotoToStorage(dataUrl: string): Promise<string> {
+    const blob = await fetch(dataUrl).then((r) => r.blob());
+    const urlRes = await fetch("/api/storage/uploads/request-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: "premises-photo.jpg", size: blob.size, contentType: "image/jpeg" }),
+    });
+    if (!urlRes.ok) throw new Error("Failed to get upload URL");
+    const { uploadURL, objectPath } = await urlRes.json() as { uploadURL: string; objectPath: string };
+    const putRes = await fetch(uploadURL, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: blob });
+    if (!putRes.ok) throw new Error("GCS upload failed");
+    return objectPath;
+  }
 
   function next() {
     if (step === 1 && !validateStep1()) return;
@@ -260,27 +276,47 @@ export default function Apply() {
       if (!validateStep4()) return;
       const amount = loanPreset === "custom" ? Number(customAmount) : Number(loanPreset);
       set("loanAmount", String(amount));
-      createCase.mutate(
-        {
-          data: {
-            nidNumber: form.nidNumber.trim(),
-            applicantName: form.applicantName.trim(),
-            claimedAddress: form.claimedAddress.trim(),
-            loanAmount: amount,
-            gpsLat: location.lat ?? undefined,
-            gpsLng: location.lng ?? undefined,
-            gpsAccuracy: location.accuracy ?? undefined,
-            premisesPhotoUrl: photo.dataUrl ?? undefined,
+
+      const submitWithPhoto = (photoUrl?: string) => {
+        createCase.mutate(
+          {
+            data: {
+              nidNumber: form.nidNumber.trim(),
+              applicantName: form.applicantName.trim(),
+              claimedAddress: form.claimedAddress.trim(),
+              loanAmount: amount,
+              gpsLat: location.lat ?? undefined,
+              gpsLng: location.lng ?? undefined,
+              gpsAccuracy: location.accuracy ?? undefined,
+              premisesPhotoUrl: photoUrl,
+            },
           },
-        },
-        {
-          onSuccess: (data) => {
-            setCreatedCaseId(data.id);
-            setCreatedCase({ id: data.id, layerScores: data.layerScores as Record<string, unknown> });
-            setStep(5);
-          },
-        }
-      );
+          {
+            onSuccess: (data) => {
+              setCreatedCaseId(data.id);
+              setCreatedCase({ id: data.id, layerScores: data.layerScores as Record<string, unknown> });
+              setStep(5);
+            },
+          }
+        );
+      };
+
+      if (photo.dataUrl && photo.uploadStatus !== "done") {
+        setPhoto((p) => ({ ...p, uploadStatus: "uploading" }));
+        uploadPhotoToStorage(photo.dataUrl)
+          .then((objectPath) => {
+            const servingUrl = `/api/storage${objectPath}`;
+            setPhoto((p) => ({ ...p, objectPath, uploadStatus: "done" }));
+            submitWithPhoto(servingUrl);
+          })
+          .catch(() => {
+            setPhoto((p) => ({ ...p, uploadStatus: "error" }));
+            submitWithPhoto(undefined);
+          });
+      } else {
+        const photoUrl = photo.objectPath ? `/api/storage${photo.objectPath}` : undefined;
+        submitWithPhoto(photoUrl);
+      }
       return;
     }
     setStep((s) => (s < 5 ? ((s + 1) as Step) : s));
@@ -584,7 +620,9 @@ export default function Apply() {
                   <div className="flex justify-between text-muted-foreground">
                     <span>House photo</span>
                     <span className={photo.dataUrl ? "text-emerald-600 font-medium" : "text-amber-600"}>
-                      {photo.dataUrl ? "✓ Photo taken" : "Not provided"}
+                      {photo.uploadStatus === "uploading" ? (
+                        <span className="flex items-center gap-1"><Loader2 className="h-3 w-3 animate-spin" />Uploading…</span>
+                      ) : photo.uploadStatus === "done" ? "✓ Uploaded" : photo.dataUrl ? "✓ Photo taken" : "Not provided"}
                     </span>
                   </div>
                 </div>
@@ -667,10 +705,15 @@ export default function Apply() {
                 )}
                 <button
                   onClick={next}
-                  disabled={createCase.isPending}
+                  disabled={createCase.isPending || photo.uploadStatus === "uploading"}
                   className="flex items-center gap-2 bg-primary text-white font-semibold px-5 py-2.5 rounded-lg hover:bg-primary/90 transition-colors text-sm disabled:opacity-60"
                 >
-                  {createCase.isPending ? (
+                  {photo.uploadStatus === "uploading" ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Uploading photo…
+                    </>
+                  ) : createCase.isPending ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
                       Submitting…
