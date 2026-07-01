@@ -36,6 +36,17 @@ async function enableVirtualAuthenticator(page: Page): Promise<CDPSession> {
   return cdp;
 }
 
+// When OFFICER_ENROLLMENT_SECRET is configured on the server, officer passkey
+// registration requires it (403 otherwise). Fill the login form's enrollment
+// secret field before every officer "Register passkey" click. No-op when the
+// secret is unset so the suite still runs in environments without the gate.
+const OFFICER_ENROLLMENT_SECRET = process.env.OFFICER_ENROLLMENT_SECRET ?? "";
+
+async function fillEnrollmentSecret(page: Page): Promise<void> {
+  if (!OFFICER_ENROLLMENT_SECRET) return;
+  await page.getByPlaceholder(/enrollment secret/i).fill(OFFICER_ENROLLMENT_SECRET);
+}
+
 test.describe("Customer portal — passkey registration", () => {
   test("registers a passkey after submitting the loan application form", async ({
     page,
@@ -169,6 +180,7 @@ test.describe("Bank dashboard — officer passkey registration", () => {
     await page.getByRole("combobox").selectOption("Tariq Hossain");
 
     // Click Register Passkey — virtual authenticator handles biometric
+    await fillEnrollmentSecret(page);
     await page.getByRole("button", { name: /register passkey/i }).click();
 
     // Expect success message from regSuccess state
@@ -186,6 +198,7 @@ test.describe("Bank dashboard — officer passkey authentication", () => {
 
     await page.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
     await page.getByRole("combobox").selectOption("Nusrat Islam");
+    await fillEnrollmentSecret(page);
     await page.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       page.getByText(/passkey registered for nusrat islam|you can now sign in/i)
@@ -235,6 +248,7 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
 
     await pageA.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
     await pageA.getByRole("combobox").selectOption(OFFICER);
+    await fillEnrollmentSecret(pageA);
     await pageA.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       pageA.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
@@ -275,6 +289,7 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
 
     await pageB.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
     await pageB.getByRole("combobox").selectOption(OFFICER);
+    await fillEnrollmentSecret(pageB);
     await pageB.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       pageB.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
@@ -350,6 +365,7 @@ test.describe("Bank dashboard — passkey revoke and re-register", () => {
 
     // --- Step 7: Re-register successfully to confirm the recovery path works ---
     await pageA.getByRole("combobox").selectOption(OFFICER);
+    await fillEnrollmentSecret(pageA);
     await pageA.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       pageA.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
@@ -395,6 +411,7 @@ test.describe("Bank dashboard — active session killed after credential revoke"
 
     await pageA.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
     await pageA.getByRole("combobox").selectOption(OFFICER);
+    await fillEnrollmentSecret(pageA);
     await pageA.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       pageA.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
@@ -434,6 +451,7 @@ test.describe("Bank dashboard — active session killed after credential revoke"
     await enableVirtualAuthenticator(pageB);
     await pageB.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
     await pageB.getByRole("combobox").selectOption(OFFICER);
+    await fillEnrollmentSecret(pageB);
     await pageB.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       pageB.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))
@@ -517,6 +535,7 @@ test.describe("Bank dashboard — last-passkey revoke guard via Settings UI", ()
     // --- Step 1: Register a passkey (resident in the virtual authenticator) ---
     await page.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
     await page.getByRole("combobox").selectOption(OFFICER);
+    await fillEnrollmentSecret(page);
     await page.getByRole("button", { name: /register passkey/i }).click();
     await expect(
       page.getByText(new RegExp(`passkey registered for ${OFFICER}|you can now sign in`, "i"))

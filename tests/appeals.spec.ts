@@ -39,6 +39,17 @@ async function enableVirtualAuthenticator(page: Page): Promise<CDPSession> {
   return cdp;
 }
 
+// When OFFICER_ENROLLMENT_SECRET is configured on the server, officer passkey
+// registration requires it (403 otherwise). Fill the login form's enrollment
+// secret field before the officer "Register passkey" click. No-op when the
+// secret is unset so the suite still runs in environments without the gate.
+const OFFICER_ENROLLMENT_SECRET = process.env.OFFICER_ENROLLMENT_SECRET ?? "";
+
+async function fillEnrollmentSecret(page: Page): Promise<void> {
+  if (!OFFICER_ENROLLMENT_SECRET) return;
+  await page.getByPlaceholder(/enrollment secret/i).fill(OFFICER_ENROLLMENT_SECRET);
+}
+
 /** Register a passkey for the given officer and sign in. Returns the session token. */
 async function registerAndSignIn(page: Page, officer: string): Promise<string> {
   await page.goto(`${DASHBOARD_BASE}/`);
@@ -46,6 +57,7 @@ async function registerAndSignIn(page: Page, officer: string): Promise<string> {
 
   await page.getByRole("button", { name: /first time.*register|register a passkey/i }).click();
   await page.getByRole("combobox").selectOption(officer);
+  await fillEnrollmentSecret(page);
   await page.getByRole("button", { name: /register passkey/i }).click();
   await expect(
     page.getByText(new RegExp(`passkey registered for ${officer}|you can now sign in`, "i"))

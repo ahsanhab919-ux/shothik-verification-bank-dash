@@ -2,6 +2,7 @@
 - [Notification + Analytics pattern](notification-analytics.md) — notifier.ts helper in api-server/lib; notifications table in DB; analytics route does raw SQL aggregations over casesTable; frontend uses generated useListNotifications/useGetAnalytics hooks.
 - [SimpleWebAuthn v13 API changes](simplewebauthn-v13.md) — v13 restructured registrationInfo and verifyAuthenticationResponse; credential.id is Base64URLString not Uint8Array.
 - [Passkey RP config](passkey-rp-config.md) — rpID defaults to REPLIT_DEV_DOMAIN for dev; override with RELYING_PARTY_ID / RELYING_PARTY_ORIGIN for bank DMZ deployment.
+- [Officer enrollment secret gate](officer-enrollment-secret.md) — OFFICER_ENROLLMENT_SECRET gates officer (not customer) registration on both passkey reg endpoints; enabling it breaks any E2E that registers officers unless it fills the secret field.
 - [Orval generated hook options](orval-query-options.md) — Orval hooks need options as `{ query: { queryKey, refetchInterval } }` not `{ refetchInterval }` flat.
 - [Customer portal API routing bug](customer-portal-api-routing.md) — inline apiFetch in PasskeyPrompt/status.tsx must use `/api/...` not `${BASE_URL}/api/...`; the `/portal/api/...` path routes to the Vite server, not the API server.
 - [RuView Field Agent Kit](ruview-field-agent-kit.md) — future WiFi CSI presence-detection kit for bank field visits; ESP32-S3 mesh, NOT for the remote portal; build only if a bank requests physical field visit workflow.
